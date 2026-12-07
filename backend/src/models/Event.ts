@@ -37,14 +37,12 @@ const EventSchema = new Schema<IEvent>(
     eventCode: {
       type: String,
       required: [true, 'Event code is required'],
-      unique: true,
       uppercase: true,
       trim: true,
     },
     slug: {
       type: String,
       required: [true, 'Slug is required'],
-      unique: true,
       lowercase: true,
       trim: true,
     },
@@ -64,13 +62,11 @@ const EventSchema = new Schema<IEvent>(
       type: Schema.Types.ObjectId,
       ref: 'Category',
       required: [true, 'Category is required'],
-      index: true,
     },
     organizerId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'Organizer is required'],
-      index: true,
     },
     primaryVenueId: {
       type: Schema.Types.ObjectId,
@@ -112,7 +108,6 @@ const EventSchema = new Schema<IEvent>(
       },
       default: 'Draft',
       required: true,
-      index: true,
     },
     bannerUrl: {
       type: String,

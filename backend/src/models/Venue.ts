@@ -25,7 +25,6 @@ const VenueSchema = new Schema<IVenue>(
       type: String,
       required: false,
       trim: true,
-      index: true,
       maxlength: 150,
     },
     building: {

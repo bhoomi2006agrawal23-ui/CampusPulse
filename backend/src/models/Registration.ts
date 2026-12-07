@@ -32,7 +32,6 @@ const RegistrationSchema = new Schema<IRegistration>(
     registrationCode: {
       type: String,
       required: [true, 'Registration code is required'],
-      unique: true,
       trim: true,
     },
     status: {

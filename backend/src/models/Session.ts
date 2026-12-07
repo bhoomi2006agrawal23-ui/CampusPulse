@@ -18,13 +18,10 @@ const SessionSchema = new Schema<ISession>(
       type: Schema.Types.ObjectId,
       ref: 'User',
       required: [true, 'User reference is required'],
-      index: true,
     },
     tokenHash: {
       type: String,
       required: [true, 'Token hash is required'],
-      unique: true,
-      index: true,
     },
     userAgent: {
       type: String,

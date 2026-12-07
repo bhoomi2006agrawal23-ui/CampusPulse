@@ -17,14 +17,12 @@ const CategorySchema = new Schema<ICategory>(
     name: {
       type: String,
       required: [true, 'Category name is required'],
-      unique: true,
       trim: true,
       maxlength: 50,
     },
     slug: {
       type: String,
       required: [true, 'Category slug is required'],
-      unique: true,
       lowercase: true,
       trim: true,
     },

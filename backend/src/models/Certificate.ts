@@ -19,7 +19,6 @@ const CertificateSchema = new Schema<ICertificate>(
     certificateId: {
       type: String,
       required: [true, 'Certificate ID is required'],
-      unique: true,
       trim: true,
     },
     eventId: {

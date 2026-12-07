@@ -36,7 +36,6 @@ const UserSchema = new Schema<IUser>(
     loginId: {
       type: String,
       required: false,
-      sparse: true,
       trim: true,
       lowercase: true,
       maxlength: [50, 'Login ID cannot exceed 50 characters'],
@@ -54,7 +53,6 @@ const UserSchema = new Schema<IUser>(
     email: {
       type: String,
       required: [true, 'Email is required'],
-      unique: true,
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Invalid email address format'],

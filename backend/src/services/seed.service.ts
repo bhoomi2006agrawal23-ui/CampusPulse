@@ -424,157 +424,225 @@ export async function seedDevelopmentData(): Promise<void> {
 
   // If MongoDB is connected, seed MongoDB collections
   if (isDbConnected()) {
+    const isDuplicateKeyError = (err: unknown): boolean =>
+      typeof err === 'object' &&
+      err !== null &&
+      ((err as { code?: number }).code === 11000 ||
+        (err instanceof Error && err.message.includes('E11000')));
+
+    const createIdempotent = async (op: () => Promise<unknown>): Promise<void> => {
+      try {
+        await op();
+      } catch (err: unknown) {
+        if (!isDuplicateKeyError(err)) {
+          throw err;
+        }
+      }
+    };
+
     try {
       for (const u of SEED_USERS) {
-        const query = (u as any).loginId
-          ? { $or: [{ email: u.email }, { loginId: (u as any).loginId }] }
-          : { email: u.email };
-        const exists = await User.findOne(query);
+        const userId = new mongoose.Types.ObjectId(u.id);
+        const orConditions: Record<string, unknown>[] = [{ _id: userId }, { email: u.email }];
+        if ((u as any).loginId) {
+          orConditions.push({ loginId: (u as any).loginId });
+        }
+        const exists = await User.findOne({ $or: orConditions });
         const passwordHash = await hashPassword(u.password);
         if (!exists) {
-          await User.create({
-            _id: new mongoose.Types.ObjectId(u.id),
-            name: u.name,
-            email: u.email,
-            loginId: (u as any).loginId,
-            mustChangePassword: (u as any).mustChangePassword,
-            passwordHash,
-            role: u.role,
-            collegeName: u.collegeName,
-            phoneNumber: u.phoneNumber,
-            bio: u.bio,
-            profileInfo: u.profileInfo,
-            status: 'Active',
-          });
+          await createIdempotent(() =>
+            User.create({
+              _id: userId,
+              name: u.name,
+              email: u.email,
+              loginId: (u as any).loginId,
+              mustChangePassword: (u as any).mustChangePassword,
+              passwordHash,
+              role: u.role,
+              collegeName: u.collegeName,
+              phoneNumber: u.phoneNumber,
+              bio: u.bio,
+              profileInfo: u.profileInfo,
+              status: 'Active',
+            })
+          );
         } else {
           exists.passwordHash = passwordHash;
-          if ((u as any).loginId) exists.loginId = (u as any).loginId;
+          if ((u as any).loginId && !exists.loginId) exists.loginId = (u as any).loginId;
           if ((u as any).mustChangePassword !== undefined) exists.mustChangePassword = (u as any).mustChangePassword;
           if (!exists.collegeName) exists.collegeName = u.collegeName;
           if (exists.profileInfo && !exists.profileInfo.collegeName) {
             exists.profileInfo.collegeName = u.collegeName;
           }
-          await exists.save();
+          await createIdempotent(() => exists.save());
         }
       }
 
       for (const cat of SEED_CATEGORIES) {
-        const exists = await Category.findOne({ slug: cat.slug });
+        const catId = new mongoose.Types.ObjectId(cat.id);
+        const exists = await Category.findOne({
+          $or: [{ _id: catId }, { slug: cat.slug }, { name: cat.name }],
+        });
         if (!exists) {
-          await Category.create({
-            _id: new mongoose.Types.ObjectId(cat.id),
-            name: cat.name,
-            slug: cat.slug,
-            description: cat.description,
-            colorCode: cat.colorCode,
-            iconName: cat.iconName,
-            isActive: true,
-          });
+          await createIdempotent(() =>
+            Category.create({
+              _id: catId,
+              name: cat.name,
+              slug: cat.slug,
+              description: cat.description,
+              colorCode: cat.colorCode,
+              iconName: cat.iconName,
+              isActive: true,
+            })
+          );
         }
       }
 
       for (const v of SEED_VENUES) {
-        const exists = await Venue.findOne({ name: v.name, collegeName: v.collegeName });
+        const venueId = new mongoose.Types.ObjectId(v.id);
+        const exists = await Venue.findOne({
+          $or: [{ _id: venueId }, { name: v.name, collegeName: v.collegeName }],
+        });
         if (!exists) {
-          await Venue.create({
-            _id: new mongoose.Types.ObjectId(v.id),
-            name: v.name,
-            collegeName: v.collegeName,
-            building: v.building,
-            capacity: v.capacity,
-            amenities: v.amenities,
-            contactPerson: v.contactPerson,
-            isActive: true,
-          });
+          await createIdempotent(() =>
+            Venue.create({
+              _id: venueId,
+              name: v.name,
+              collegeName: v.collegeName,
+              building: v.building,
+              capacity: v.capacity,
+              amenities: v.amenities,
+              contactPerson: v.contactPerson,
+              isActive: true,
+            })
+          );
+        } else if (!exists.collegeName && v.collegeName) {
+          exists.collegeName = v.collegeName;
+          await createIdempotent(() => exists.save());
         }
       }
 
       for (const ev of SEED_EVENTS) {
-        const exists = await Event.findOne({ eventCode: ev.eventCode });
+        const eventId = new mongoose.Types.ObjectId(ev.id);
+        const exists = await Event.findOne({
+          $or: [{ _id: eventId }, { eventCode: ev.eventCode }, { slug: ev.slug }],
+        });
         if (!exists) {
-          await Event.create({
-            _id: new mongoose.Types.ObjectId(ev.id),
-            title: ev.title,
-            eventCode: ev.eventCode,
-            slug: ev.slug,
-            description: ev.description,
-            collegeName: ev.collegeName,
-            categoryId: new mongoose.Types.ObjectId(ev.categoryId),
-            organizerId: new mongoose.Types.ObjectId(ev.organizerId),
-            primaryVenueId: new mongoose.Types.ObjectId(ev.primaryVenueId),
-            startDateTime: ev.startDateTime,
-            endDateTime: ev.endDateTime,
-            registrationStart: ev.registrationStart,
-            registrationEnd: ev.registrationEnd,
-            capacity: ev.capacity,
-            registeredCount: (ev as any).registeredCount || 0,
-            status: (ev as any).status || 'Published',
-            eligibility: ev.eligibility,
-            instructions: ev.instructions,
-          });
+          await createIdempotent(() =>
+            Event.create({
+              _id: eventId,
+              title: ev.title,
+              eventCode: ev.eventCode,
+              slug: ev.slug,
+              description: ev.description,
+              collegeName: ev.collegeName,
+              categoryId: new mongoose.Types.ObjectId(ev.categoryId),
+              organizerId: new mongoose.Types.ObjectId(ev.organizerId),
+              primaryVenueId: new mongoose.Types.ObjectId(ev.primaryVenueId),
+              startDateTime: ev.startDateTime,
+              endDateTime: ev.endDateTime,
+              registrationStart: ev.registrationStart,
+              registrationEnd: ev.registrationEnd,
+              capacity: ev.capacity,
+              registeredCount: (ev as any).registeredCount || 0,
+              status: (ev as any).status || 'Published',
+              eligibility: ev.eligibility,
+              instructions: ev.instructions,
+            })
+          );
+        } else if (!exists.collegeName && ev.collegeName) {
+          exists.collegeName = ev.collegeName;
+          await createIdempotent(() => exists.save());
         }
       }
 
-      const regExists = await Registration.findOne({ registrationCode: 'CP-HACK-84920A' });
+      const sampleRegObjId = new mongoose.Types.ObjectId(sampleRegId);
+      const sampleRegEventId = new mongoose.Types.ObjectId('6ac25fa6e90fec98e2f56721');
+      const sampleRegStudentId = new mongoose.Types.ObjectId('6ac25fb6e90fec98e2f56765');
+      const regExists = await Registration.findOne({
+        $or: [
+          { _id: sampleRegObjId },
+          { registrationCode: 'CP-HACK-84920A' },
+          { eventId: sampleRegEventId, studentId: sampleRegStudentId },
+        ],
+      });
       if (!regExists) {
-        await Registration.create({
-          _id: new mongoose.Types.ObjectId(sampleRegId),
-          eventId: new mongoose.Types.ObjectId('6ac25fa6e90fec98e2f56721'),
-          studentId: new mongoose.Types.ObjectId('6ac25fb6e90fec98e2f56765'),
-          registrationCode: 'CP-HACK-84920A',
-          status: 'Confirmed',
-          registeredAt: new Date(),
-          attendanceStatus: 'Unmarked',
-          notes: 'Team Lead for Algorithmic Solutions',
-        });
+        await createIdempotent(() =>
+          Registration.create({
+            _id: sampleRegObjId,
+            eventId: sampleRegEventId,
+            studentId: sampleRegStudentId,
+            registrationCode: 'CP-HACK-84920A',
+            status: 'Confirmed',
+            registeredAt: new Date(),
+            attendanceStatus: 'Unmarked',
+            notes: 'Team Lead for Algorithmic Solutions',
+          })
+        );
       }
 
       for (const s of SEED_SCHEDULES) {
         const exists = await Schedule.findById(s.id);
         if (!exists) {
-          await Schedule.create({
-            _id: new mongoose.Types.ObjectId(s.id),
-            eventId: new mongoose.Types.ObjectId(s.eventId),
-            title: s.title,
-            description: s.description,
-            startDateTime: s.startDateTime,
-            endDateTime: s.endDateTime,
-            venueId: s.venueId ? new mongoose.Types.ObjectId(s.venueId) : undefined,
-            trackName: s.trackName,
-            speakerOrLead: s.speakerOrLead,
-          });
+          await createIdempotent(() =>
+            Schedule.create({
+              _id: new mongoose.Types.ObjectId(s.id),
+              eventId: new mongoose.Types.ObjectId(s.eventId),
+              title: s.title,
+              description: s.description,
+              startDateTime: s.startDateTime,
+              endDateTime: s.endDateTime,
+              venueId: s.venueId ? new mongoose.Types.ObjectId(s.venueId) : undefined,
+              trackName: s.trackName,
+              speakerOrLead: s.speakerOrLead,
+            })
+          );
         }
       }
 
       for (const v of SEED_VOLUNTEERS) {
-        const exists = await Volunteer.findById(v.id);
+        const volId = new mongoose.Types.ObjectId(v.id);
+        const volEventId = new mongoose.Types.ObjectId(v.eventId);
+        const volUserId = new mongoose.Types.ObjectId(v.userId);
+        const exists = await Volunteer.findOne({
+          $or: [{ _id: volId }, { eventId: volEventId, userId: volUserId }],
+        });
         if (!exists) {
-          await Volunteer.create({
-            _id: new mongoose.Types.ObjectId(v.id),
-            eventId: new mongoose.Types.ObjectId(v.eventId),
-            userId: new mongoose.Types.ObjectId(v.userId),
-            assignedRole: v.assignedRole,
-            shiftStart: v.shiftStart,
-            shiftEnd: v.shiftEnd,
-            location: v.location,
-            notes: v.notes,
-            isCheckedIn: v.isCheckedIn,
-            status: v.status,
-          });
+          await createIdempotent(() =>
+            Volunteer.create({
+              _id: volId,
+              eventId: volEventId,
+              userId: volUserId,
+              assignedRole: v.assignedRole,
+              shiftStart: v.shiftStart,
+              shiftEnd: v.shiftEnd,
+              location: v.location,
+              notes: v.notes,
+              isCheckedIn: v.isCheckedIn,
+              status: v.status,
+            })
+          );
         }
       }
 
       for (const j of SEED_JUDGES) {
-        const exists = await Judge.findById(j.id);
+        const judgeId = new mongoose.Types.ObjectId(j.id);
+        const judgeEventId = new mongoose.Types.ObjectId(j.eventId);
+        const judgeUserId = new mongoose.Types.ObjectId(j.userId);
+        const exists = await Judge.findOne({
+          $or: [{ _id: judgeId }, { eventId: judgeEventId, userId: judgeUserId }],
+        });
         if (!exists) {
-          await Judge.create({
-            _id: new mongoose.Types.ObjectId(j.id),
-            eventId: new mongoose.Types.ObjectId(j.eventId),
-            userId: new mongoose.Types.ObjectId(j.userId),
-            roleDescription: j.roleDescription,
-            assignedAt: j.assignedAt,
-            isFinalized: j.isFinalized,
-          });
+          await createIdempotent(() =>
+            Judge.create({
+              _id: judgeId,
+              eventId: judgeEventId,
+              userId: judgeUserId,
+              roleDescription: j.roleDescription,
+              assignedAt: j.assignedAt,
+              isFinalized: j.isFinalized,
+            })
+          );
         }
       }
 
