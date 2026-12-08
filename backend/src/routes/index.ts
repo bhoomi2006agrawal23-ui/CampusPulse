@@ -18,7 +18,12 @@ import { Category } from '../models/Category.js';
 import { Venue } from '../models/Venue.js';
 import { isDbConnected } from '../config/db.js';
 import { SEED_CATEGORIES, SEED_VENUES } from '../services/seed.service.js';
-import { sendSuccess } from '../utils/response.js';
+import { sendSuccess, sendError } from '../utils/response.js';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { requireOrganizerOrAdmin } from '../middleware/rbac.middleware.js';
+import { validateBody } from '../middleware/validate.middleware.js';
+import { createVenueSchema } from '../validators/venue.validator.js';
+import { escapeRegExp } from '../utils/regex.js';
 
 const router = Router();
 
@@ -48,65 +53,87 @@ router.get('/categories', async (_req: Request, res: Response) => {
   }
 });
 
-// Public Venue Directory (with optional collegeName filter and creation)
+// Public Venue Directory (with optional collegeName filter)
 router.get('/venues', async (req: Request, res: Response) => {
-  const collegeName = req.query.collegeName as string | undefined;
+  const rawCollegeName = typeof req.query.collegeName === 'string' ? req.query.collegeName.trim().slice(0, 150) : '';
   if (isDbConnected()) {
-    const query: any = { isActive: true };
-    if (collegeName && collegeName.trim()) {
-      query.collegeName = { $regex: new RegExp(`^${collegeName.trim()}$`, 'i') };
+    const query: Record<string, unknown> = { isActive: true };
+    if (rawCollegeName) {
+      query.collegeName = { $regex: new RegExp(`^${escapeRegExp(rawCollegeName)}$`, 'i') };
     }
     const venues = await Venue.find(query);
     sendSuccess(res, { venues });
   } else {
     let venues = SEED_VENUES as any[];
-    if (collegeName && collegeName.trim()) {
-      venues = venues.filter(v => (v.collegeName || 'CampusPulse Institute of Technology').toLowerCase() === collegeName.trim().toLowerCase());
+    if (rawCollegeName) {
+      const normalized = rawCollegeName.toLowerCase();
+      venues = venues.filter(
+        (v) => (v.collegeName || 'CampusPulse Institute of Technology').toLowerCase() === normalized
+      );
     }
     sendSuccess(res, { venues });
   }
 });
 
-// Add New Venue endpoint for organizers
-router.post('/venues', async (req: Request, res: Response) => {
-  try {
-    const { name, collegeName, building, capacity, amenities, contactPerson } = req.body;
-    if (!name || !collegeName || !building || !capacity) {
-      res.status(400).json({ success: false, error: { message: 'Name, collegeName, building, and capacity are required' } });
-      return;
-    }
+// Add New Venue endpoint (Protected: Organizer or Admin only)
+router.post(
+  '/venues',
+  authenticate,
+  requireOrganizerOrAdmin,
+  validateBody(createVenueSchema),
+  async (req: Request, res: Response) => {
+    try {
+      const { name, collegeName, building, capacity, amenities, contactPerson } = req.body;
 
-    if (isDbConnected()) {
-      const newVenue = await Venue.create({
-        name: name.trim(),
-        collegeName: collegeName.trim(),
-        building: building.trim(),
-        capacity: Number(capacity),
-        amenities: amenities || [],
-        contactPerson: contactPerson?.trim(),
-        isActive: true,
-      });
-      sendSuccess(res, { venue: newVenue }, 201, 'Venue created successfully');
-    } else {
-      const id = new mongoose.Types.ObjectId().toString();
-      const newVenue = {
-        _id: id,
-        id,
-        name: name.trim(),
-        collegeName: collegeName.trim(),
-        building: building.trim(),
-        capacity: Number(capacity),
-        amenities: amenities || [],
-        contactPerson: contactPerson?.trim(),
-        isActive: true,
-      };
-      SEED_VENUES.push(newVenue as any);
-      sendSuccess(res, { venue: newVenue }, 201, 'Venue created successfully');
+      if (isDbConnected()) {
+        const newVenue = await Venue.create({
+          name,
+          collegeName,
+          building,
+          capacity,
+          amenities: amenities || [],
+          contactPerson,
+          isActive: true,
+        });
+        sendSuccess(res, { venue: newVenue }, 201, 'Venue created successfully');
+      } else {
+        const id = new mongoose.Types.ObjectId().toString();
+        const newVenue = {
+          _id: id,
+          id,
+          name,
+          collegeName,
+          building,
+          capacity,
+          amenities: amenities || [],
+          contactPerson,
+          isActive: true,
+        };
+        SEED_VENUES.push(newVenue as any);
+        sendSuccess(res, { venue: newVenue }, 201, 'Venue created successfully');
+      }
+    } catch (err: unknown) {
+      const isDuplicate =
+        typeof err === 'object' &&
+        err !== null &&
+        ((err as { code?: number }).code === 11000 ||
+          (err instanceof Error && err.message.includes('E11000')));
+      if (isDuplicate) {
+        res.status(409).json({
+          success: false,
+          error: { code: 'DUPLICATE_VENUE', message: 'A venue with this name already exists' },
+        });
+        return;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      res.status(400).json({ success: false, error: { code: 'VENUE_ERROR', message: msg } });
     }
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : String(err);
-    res.status(400).json({ success: false, error: { message: msg } });
   }
+);
+
+// Return structured JSON 404 for unmatched API endpoints
+router.use((_req: Request, res: Response) => {
+  sendError(res, 'NOT_FOUND', 'API endpoint not found', 404);
 });
 
 export default router;

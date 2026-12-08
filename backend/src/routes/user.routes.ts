@@ -1,9 +1,15 @@
 import { Router } from 'express';
 import { UserController } from '../controllers/user.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { requireAdmin } from '../middleware/rbac.middleware.js';
+import { requireAdmin, requireOrganizerOrAdmin } from '../middleware/rbac.middleware.js';
 
 const router = Router();
+
+// Update self profile
+router.put('/profile', authenticate, UserController.updateProfile);
+
+// Staff directory for organizers and admins
+router.get('/staff', authenticate, requireOrganizerOrAdmin, UserController.getStaffDirectory);
 
 // List users (Admin only)
 router.get('/', authenticate, requireAdmin, UserController.getUsers);
@@ -23,8 +29,5 @@ router.patch('/:id/role', authenticate, requireAdmin, UserController.updateUserR
 
 // Delete user account with safeguards (Admin only)
 router.delete('/:id', authenticate, requireAdmin, UserController.deleteUser);
-
-// Update self profile
-router.put('/profile', authenticate, UserController.updateProfile);
 
 export default router;

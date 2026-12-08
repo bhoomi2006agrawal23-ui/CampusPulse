@@ -19,6 +19,7 @@ import {
 import { isDbConnected } from '../config/db.js';
 import { memoryStore } from './auth.service.js';
 import { AuditLogService } from './audit.service.js';
+import { escapeRegExp } from '../utils/regex.js';
 
 export interface EventFilterOptions {
   categoryId?: string;
@@ -517,8 +518,9 @@ export class EventService {
         query.organizerId = new mongoose.Types.ObjectId(options.organizerId);
       }
 
-      if (options.search) {
-        const regex = new RegExp(options.search.trim(), 'i');
+      if (typeof options.search === 'string' && options.search.trim()) {
+        const safeSearch = escapeRegExp(options.search.trim().slice(0, 100));
+        const regex = new RegExp(safeSearch, 'i');
         query.$or = [{ title: regex }, { description: regex }, { eventCode: regex }];
       }
 
@@ -560,9 +562,14 @@ export class EventService {
       if (options.organizerId) {
         list = list.filter((e) => e.organizerId === options.organizerId);
       }
-      if (options.search) {
-        const q = options.search.toLowerCase();
-        list = list.filter((e) => e.title.toLowerCase().includes(q) || e.description.toLowerCase().includes(q));
+      if (typeof options.search === 'string' && options.search.trim()) {
+        const q = options.search.trim().slice(0, 100).toLowerCase();
+        list = list.filter(
+          (e) =>
+            e.title.toLowerCase().includes(q) ||
+            e.description.toLowerCase().includes(q) ||
+            (e.eventCode && e.eventCode.toLowerCase().includes(q))
+        );
       }
 
       const isPrivileged = requestUser && (requestUser.role === ROLES.ADMIN || requestUser.role === ROLES.ORGANIZER);

@@ -46,6 +46,20 @@ export class EvaluationService {
       if (event.status === 'Cancelled' || event.status === 'Archived') {
         throw new Error(`EVALUATION_LOCKED: Scoring is locked because the event status is "${event.status}"`);
       }
+      if (
+        requestUser.role !== ROLES.ADMIN &&
+        (event.status === 'ResultsPublished' || event.status === 'CertificatesGenerated')
+      ) {
+        throw new Error(`EVALUATION_LOCKED: Scoring is locked because results are already "${event.status}"`);
+      }
+
+      const existingFinalized = await Result.exists({
+        eventId: new mongoose.Types.ObjectId(eventId),
+        $or: [{ isFinalized: true }, { isPublished: true }],
+      });
+      if (existingFinalized && requestUser.role !== ROLES.ADMIN) {
+        throw new Error('EVALUATION_LOCKED: Results for this event have already been finalized and cannot be modified by judges');
+      }
 
       // 3. Validate participant registration for this event
       const registration = await Registration.findOne({
@@ -96,6 +110,19 @@ export class EvaluationService {
       if (!event) throw new Error('EVENT_NOT_FOUND');
       if (event.status === 'Cancelled' || event.status === 'Archived') {
         throw new Error(`EVALUATION_LOCKED: Scoring is locked (Status: ${event.status})`);
+      }
+      if (
+        requestUser.role !== ROLES.ADMIN &&
+        (event.status === 'ResultsPublished' || event.status === 'CertificatesGenerated')
+      ) {
+        throw new Error(`EVALUATION_LOCKED: Scoring is locked because results are already "${event.status}"`);
+      }
+
+      const anyFinalized = Array.from(memoryResults.values()).some(
+        (r) => r.eventId === eventId && (r.isFinalized || r.isPublished)
+      );
+      if (anyFinalized && requestUser.role !== ROLES.ADMIN) {
+        throw new Error('EVALUATION_LOCKED: Results for this event have already been finalized and cannot be modified by judges');
       }
 
       const reg = Array.from(memoryRegistrations.values()).find(

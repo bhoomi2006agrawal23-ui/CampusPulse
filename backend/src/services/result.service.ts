@@ -156,10 +156,14 @@ export class ResultService {
         throw new Error('NO_RESULTS_FOUND: No evaluation records to finalize');
       }
 
-      // Assign ranks deterministically if not already manually set
+      // Assign ranks deterministically with tie handling
       for (let i = 0; i < results.length; i++) {
         if (!results[i].rank) {
-          results[i].rank = i + 1;
+          if (i > 0 && results[i].score === results[i - 1].score) {
+            results[i].rank = results[i - 1].rank;
+          } else {
+            results[i].rank = i + 1;
+          }
         }
         results[i].isFinalized = true;
         await results[i].save();
@@ -185,7 +189,13 @@ export class ResultService {
       }
 
       results.forEach((r, idx) => {
-        if (!r.rank) r.rank = idx + 1;
+        if (!r.rank) {
+          if (idx > 0 && r.score === results[idx - 1].score) {
+            r.rank = results[idx - 1].rank;
+          } else {
+            r.rank = idx + 1;
+          }
+        }
         r.isFinalized = true;
         r.updatedAt = new Date();
       });

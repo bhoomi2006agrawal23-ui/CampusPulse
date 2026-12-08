@@ -18,7 +18,11 @@ export class EvaluationController {
         sendError(res, 'FORBIDDEN', message, 403);
         return;
       }
-      if (message.startsWith('EVALUATION_LOCKED') || message.startsWith('INVALID_SCORE') || message.startsWith('PARTICIPANT_NOT_REGISTERED')) {
+      if (message.startsWith('EVALUATION_LOCKED')) {
+        sendError(res, 'EVALUATION_LOCKED', message, 409);
+        return;
+      }
+      if (message.startsWith('INVALID_SCORE') || message.startsWith('PARTICIPANT_NOT_REGISTERED')) {
         sendError(res, 'BAD_REQUEST', message, 400);
         return;
       }

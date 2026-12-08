@@ -293,14 +293,54 @@ export const SEED_JUDGES = [
   },
 ];
 
-export async function seedDevelopmentData(): Promise<void> {
+/**
+ * Production-safe initialization:
+ * Only ensures base Categories exist on a brand-new empty database.
+ * NEVER creates demo/seed user accounts, venues, events, registrations, or credentials.
+ */
+export async function initializeProductionBaseline(): Promise<void> {
+  if (!isDbConnected()) {
+    throw new Error('[CampusPulse Init] Cannot initialize production baseline without active database connection.');
+  }
+
+  const existingCategoryCount = await Category.countDocuments();
+  if (existingCategoryCount === 0) {
+    for (const cat of SEED_CATEGORIES) {
+      const catId = new mongoose.Types.ObjectId(cat.id);
+      const exists = await Category.findOne({
+        $or: [{ _id: catId }, { slug: cat.slug }, { name: cat.name }],
+      });
+      if (!exists) {
+        await Category.create({
+          _id: catId,
+          name: cat.name,
+          slug: cat.slug,
+          description: cat.description,
+          colorCode: cat.colorCode,
+          iconName: cat.iconName,
+          isActive: true,
+        });
+      }
+    }
+    console.log('[CampusPulse Init] Initialized default event categories for new production database.');
+  } else {
+    console.log('[CampusPulse Init] Production baseline verified (existing records untouched).');
+  }
+}
+
+export async function seedDevelopmentData(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (env.NODE_ENV === 'production') {
+    console.log('[CampusPulse Seed] Development demo seeding skipped in production.');
+    return;
+  }
+
   console.log('[CampusPulse Seed] Initializing development seed dataset...');
 
   // Always seed in-memory store
   for (const user of SEED_USERS) {
-    const passwordHash = await hashPassword(user.password);
     const existing = memoryStore.users.get(user.id);
     if (!existing) {
+      const passwordHash = await hashPassword(user.password);
       memoryStore.users.set(user.id, {
         _id: user.id,
         name: user.name,
@@ -318,9 +358,11 @@ export async function seedDevelopmentData(): Promise<void> {
         updatedAt: new Date(),
       });
     } else {
-      existing.collegeName = user.collegeName;
-      if ((user as any).loginId) existing.loginId = (user as any).loginId;
-      existing.profileInfo = { ...existing.profileInfo, collegeName: user.collegeName };
+      if (!existing.collegeName) existing.collegeName = user.collegeName;
+      if ((user as any).loginId && !existing.loginId) existing.loginId = (user as any).loginId;
+      if (existing.profileInfo && !existing.profileInfo.collegeName) {
+        existing.profileInfo = { ...existing.profileInfo, collegeName: user.collegeName };
+      }
     }
   }
 
@@ -448,8 +490,8 @@ export async function seedDevelopmentData(): Promise<void> {
           orConditions.push({ loginId: (u as any).loginId });
         }
         const exists = await User.findOne({ $or: orConditions });
-        const passwordHash = await hashPassword(u.password);
         if (!exists) {
+          const passwordHash = await hashPassword(u.password);
           await createIdempotent(() =>
             User.create({
               _id: userId,
@@ -467,14 +509,27 @@ export async function seedDevelopmentData(): Promise<void> {
             })
           );
         } else {
-          exists.passwordHash = passwordHash;
-          if ((u as any).loginId && !exists.loginId) exists.loginId = (u as any).loginId;
-          if ((u as any).mustChangePassword !== undefined) exists.mustChangePassword = (u as any).mustChangePassword;
-          if (!exists.collegeName) exists.collegeName = u.collegeName;
+          // Never overwrite existing users' passwordHash or reset mustChangePassword after changes
+          let needsSave = false;
+          if ((u as any).loginId && !exists.loginId) {
+            exists.loginId = (u as any).loginId;
+            needsSave = true;
+          }
+          if ((u as any).mustChangePassword !== undefined && exists.mustChangePassword === undefined) {
+            exists.mustChangePassword = (u as any).mustChangePassword;
+            needsSave = true;
+          }
+          if (!exists.collegeName) {
+            exists.collegeName = u.collegeName;
+            needsSave = true;
+          }
           if (exists.profileInfo && !exists.profileInfo.collegeName) {
             exists.profileInfo.collegeName = u.collegeName;
+            needsSave = true;
           }
-          await createIdempotent(() => exists.save());
+          if (needsSave) {
+            await createIdempotent(() => exists.save());
+          }
         }
       }
 

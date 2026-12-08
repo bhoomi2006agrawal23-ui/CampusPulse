@@ -8,8 +8,14 @@ import healthRouter from './routes/health.routes.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { generalApiLimiter } from './middleware/rateLimit.middleware.js';
 
+import { isDbConnected } from './config/db.js';
+import { sendError } from './utils/response.js';
+
 export function createApp(): Express {
   const app = express();
+
+  // Bounded reverse-proxy trust for accurate req.ip in rate limiting
+  app.set('trust proxy', config.TRUST_PROXY);
 
   // Security HTTP Headers
   app.use(
@@ -34,6 +40,7 @@ export function createApp(): Express {
         if (
           !origin ||
           allowedOrigins.includes(origin) ||
+          /^https:\/\/campuspulse(-[a-z0-9-]+)?\.vercel\.app$/.test(origin) ||
           /\.run\.app$/.test(origin) ||
           /\.aistudio\.google$/.test(origin) ||
           /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
@@ -56,6 +63,15 @@ export function createApp(): Express {
 
   // General Rate Limiting
   app.use('/api', generalApiLimiter);
+
+  // Never allow silent MemoryStore fallback in production if DB is unavailable
+  app.use('/api', (req: Request, res: Response, next) => {
+    if (process.env.NODE_ENV === 'production' && req.path !== '/health' && !isDbConnected()) {
+      sendError(res, 'DATABASE_UNAVAILABLE', 'Database connection is unavailable', 503);
+      return;
+    }
+    next();
+  });
 
   // Mount API Gateway
   app.use('/api', apiRouter);

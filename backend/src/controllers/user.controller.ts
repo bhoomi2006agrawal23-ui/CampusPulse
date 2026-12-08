@@ -441,6 +441,28 @@ export class UserController {
   }
 
   /**
+   * Get staff directory (Organizers and Admins)
+   * GET /api/users/staff
+   */
+  static async getStaffDirectory(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (isDbConnected()) {
+        const staff = await User.find({
+          role: { $in: [ROLES.JUDGE, ROLES.VOLUNTEER, ROLES.ORGANIZER, ROLES.ADMIN] },
+        }).sort({ name: 1 });
+        sendSuccess(res, { users: staff.map(toSafeUser) }, 200);
+      } else {
+        const staff = Array.from(memoryStore.users.values())
+          .filter((u) => ([ROLES.JUDGE, ROLES.VOLUNTEER, ROLES.ORGANIZER, ROLES.ADMIN] as string[]).includes(u.role))
+          .map(toSafeUser);
+        sendSuccess(res, { users: staff }, 200);
+      }
+    } catch (err: unknown) {
+      next(err);
+    }
+  }
+
+  /**
    * Update personal profile (Self)
    * PUT /api/users/profile
    */
