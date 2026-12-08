@@ -29,7 +29,7 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
     setResult(null);
 
     try {
-      const res = await apiClient(`/certificates/verify/${encodeURIComponent(code.trim().toUpperCase())}`);
+      const res = await apiClient(`/api/certificates/verify/${encodeURIComponent(code.trim().toUpperCase())}`);
       if (res.success && res.data) {
         setResult(res.data);
       } else {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../../api/client.js';
 import { Award, Users, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 
 interface OrganizerCertificateModalProps {
   eventId: string;
@@ -26,6 +27,7 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
 
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [certType, setCertType] = useState<'Participation' | 'Merit' | 'Appreciation'>('Participation');
+  const [bulkConfirmType, setBulkConfirmType] = useState<'Participation' | 'Merit' | null>(null);
 
   const loadData = async () => {
     if (!eventId) return;
@@ -34,8 +36,8 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
 
     try {
       const [partRes, certRes] = await Promise.all([
-        apiClient<{ participants: any[] }>(`/api/events/${eventId}/participants`),
-        apiClient<{ certificates: any[] }>(`/events/${eventId}/certificates`),
+        apiClient<{ participants: any[] }>(`/api/events/${eventId}/registrations`),
+        apiClient<{ certificates: any[] }>(`/api/events/${eventId}/certificates`),
       ]);
 
       if (partRes.success && partRes.data) {
@@ -66,7 +68,7 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
     setError(null);
 
     try {
-      const res = await apiClient(`/events/${eventId}/certificates`, {
+      const res = await apiClient(`/api/events/${eventId}/certificates/generate`, {
         method: 'POST',
         body: JSON.stringify({
           recipientId: selectedStudentId,
@@ -89,30 +91,30 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
     setActionLoading(false);
   };
 
-  const handleBulkGenerate = async (type: 'Participation' | 'Merit') => {
-    if (!window.confirm(`Generate ${type} certificates for all registered participants?`)) {
-      return;
-    }
-
+  const executeBulkGenerate = async () => {
+    if (!bulkConfirmType) return;
     setActionLoading(true);
     setError(null);
 
     try {
-      const res = await apiClient(`/events/${eventId}/certificates/bulk`, {
+      const res = await apiClient(`/api/events/${eventId}/certificates/bulk`, {
         method: 'POST',
-        body: JSON.stringify({ certificateType: type }),
+        body: JSON.stringify({ certificateType: bulkConfirmType }),
       });
 
       if (res.success) {
-        setNotification(`Bulk certificates generated successfully!`);
+        setNotification(`Bulk ${bulkConfirmType} certificates generated successfully!`);
+        setBulkConfirmType(null);
         loadData();
         if (onSuccess) onSuccess();
         setTimeout(() => setNotification(null), 4000);
       } else {
         setError(res.error?.message || 'Bulk generation failed');
+        setBulkConfirmType(null);
       }
     } catch {
       setError('Network error during bulk issuance');
+      setBulkConfirmType(null);
     }
     setActionLoading(false);
   };
@@ -161,7 +163,7 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => handleBulkGenerate('Participation')}
+                onClick={() => setBulkConfirmType('Participation')}
                 disabled={actionLoading || participants.length === 0}
                 className="px-3.5 py-2 bg-[#FFFDF8] hover:bg-[#F7F0E3] disabled:opacity-50 text-xs font-semibold text-[#1F1713] border border-[#E6D8C3] rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
@@ -169,7 +171,7 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
               </button>
               <button
                 type="button"
-                onClick={() => handleBulkGenerate('Merit')}
+                onClick={() => setBulkConfirmType('Merit')}
                 disabled={actionLoading || participants.length === 0}
                 className="px-3.5 py-2 bg-[#C6A15B] hover:bg-[#B58A3A] disabled:opacity-50 text-xs font-bold text-[#FFFDF8] rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
               >
@@ -284,6 +286,17 @@ export const OrganizerCertificateModal: React.FC<OrganizerCertificateModalProps>
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(bulkConfirmType)}
+        title="Generate Bulk Certificates"
+        message={`Generate official ${bulkConfirmType} certificates for all registered participants of this event?`}
+        confirmText="Generate Certificates"
+        variant="primary"
+        loading={actionLoading}
+        onConfirm={executeBulkGenerate}
+        onClose={() => setBulkConfirmType(null)}
+      />
     </div>
   );
 };

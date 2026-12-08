@@ -18,8 +18,6 @@ export const ParticipantRosterModal: React.FC<ParticipantRosterModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  if (!isOpen) return null;
-
   const targetEventId = propEventId || event?._id || event?.id || '';
   const displayTitle = propEventTitle || event?.title || 'Campus Event';
 
@@ -41,6 +39,8 @@ export const ParticipantRosterModal: React.FC<ParticipantRosterModalProps> = ({
       fetchParticipants();
     }
   }, [targetEventId, isOpen]);
+
+  if (!isOpen) return null;
 
   const formatRegisteredAt = (dateStr: string) => {
     try {

@@ -41,6 +41,7 @@ interface AuthContextType {
   }) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<boolean>;
+  updateUser: (updatedData: Partial<UserProfile>) => void;
   clearError: () => void;
 }
 
@@ -187,6 +188,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const updateUser = useCallback((updatedData: Partial<UserProfile>) => {
+    setUser((prev) => (prev ? { ...prev, ...updatedData } : null));
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -198,6 +203,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         refreshSession,
+        updateUser,
         clearError,
       }}
     >

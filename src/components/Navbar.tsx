@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.js';
 import { apiClient } from '../api/client.js';
 import { VerifyCertificateModal } from '../features/certificates/VerifyCertificateModal.js';
+import { ProfileModal } from '../features/profile/ProfileModal.js';
 import {
   LogOut,
   User,
@@ -24,13 +25,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
   const fetchNotifications = async () => {
     if (!user) return;
     try {
-      const res = await apiClient('/notifications');
+      const res = await apiClient('/api/notifications');
       if (res.success && res.data?.notifications) {
         setNotifications(res.data.notifications);
         setUnreadCount(res.data.notifications.filter((n: any) => !n.isRead).length);
@@ -48,7 +50,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
 
   const handleMarkAsRead = async (id: string) => {
     try {
-      await apiClient(`/notifications/${id}/read`, { method: 'PATCH' });
+      await apiClient(`/api/notifications/${id}/read`, { method: 'PATCH' });
       setNotifications((prev) =>
         prev.map((n) => (n._id === id || n.id === id ? { ...n, isRead: true } : n))
       );
@@ -60,7 +62,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
 
   const handleMarkAllRead = async () => {
     try {
-      await apiClient('/notifications/read-all', { method: 'PATCH' });
+      await apiClient('/api/notifications/read-all', { method: 'PATCH' });
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
     } catch {
@@ -241,10 +243,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
                     <span>{user.role} Dashboard</span>
                   </button>
 
-                  <div className="text-right">
-                    <div className="text-xs font-semibold text-[#2B211D]">{user.name}</div>
+                  <button
+                    onClick={() => setProfileModalOpen(true)}
+                    className="text-right p-1.5 rounded-xl hover:bg-[#FFFCF5] transition-colors cursor-pointer"
+                    title="Manage Profile & Security"
+                  >
+                    <div className="text-xs font-semibold text-[#2B211D] hover:text-[#5A1E2D]">{user.name}</div>
                     <div className="text-[11px] text-[#857568]">{user.loginId ? `@${user.loginId}` : user.email}</div>
-                  </div>
+                  </button>
 
                   <button
                     onClick={() => logout()}
@@ -345,6 +351,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
                 </button>
                 <button
                   onClick={() => {
+                    setProfileModalOpen(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FFF8E7] text-[#2B211D] font-medium flex items-center gap-2"
+                >
+                  <User className="w-4 h-4 text-[#5A1E2D]" /> Profile & Security
+                </button>
+                <button
+                  onClick={() => {
                     logout();
                     setMobileMenuOpen(false);
                   }}
@@ -384,6 +399,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, setCurrentView }) =
         <VerifyCertificateModal
           isOpen={verifyModalOpen}
           onClose={() => setVerifyModalOpen(false)}
+        />
+      )}
+
+      {/* Profile & Security Modal */}
+      {profileModalOpen && (
+        <ProfileModal
+          isOpen={profileModalOpen}
+          onClose={() => setProfileModalOpen(false)}
         />
       )}
     </>

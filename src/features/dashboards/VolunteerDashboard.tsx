@@ -16,7 +16,7 @@ interface VolunteerDashboardProps {
   activeTab?: string;
 }
 
-export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
+export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = ({ activeTab = 'overview' }) => {
   const { user } = useAuth();
   const [duties, setDuties] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,9 +26,12 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
 
   const fetchDuties = async () => {
     setLoading(true);
+    setError(null);
     const res = await apiClient<{ duties: any[] }>('/api/volunteers/me');
     if (res.success && res.data) {
       setDuties(res.data.duties);
+    } else {
+      setError(res.error?.message || 'Failed to load assigned duty shifts');
     }
     setLoading(false);
   };
@@ -71,6 +74,9 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
   };
 
   const checkedInCount = duties.filter((d) => d.isCheckedIn).length;
+  const displayedDuties = activeTab === 'checkin'
+    ? [...duties].sort((a, b) => Number(Boolean(a.isCheckedIn)) - Number(Boolean(b.isCheckedIn)))
+    : duties;
 
   return (
     <div className="space-y-6">
@@ -112,43 +118,51 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
       )}
 
       {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Assigned Shifts</span>
-            <Calendar className="w-4 h-4 text-[#C6A15B]" />
+      {activeTab === 'overview' && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Assigned Shifts</span>
+              <Calendar className="w-4 h-4 text-[#C6A15B]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{duties.length} Shifts</div>
+            <div className="text-[11px] text-[#786B61]">Confirmed duties</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{duties.length} Shifts</div>
-          <div className="text-[11px] text-[#786B61]">Confirmed duties</div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Completed Check-Ins</span>
-            <CheckCircle2 className="w-4 h-4 text-[#71866F]" />
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Completed Check-Ins</span>
+              <CheckCircle2 className="w-4 h-4 text-[#71866F]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">
+              {checkedInCount} / {duties.length}
+            </div>
+            <div className="text-[11px] text-[#71866F] font-medium">Duty presence confirmed</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">
-            {checkedInCount} / {duties.length}
-          </div>
-          <div className="text-[11px] text-[#71866F] font-medium">Duty presence confirmed</div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Operational Status</span>
-            <ShieldCheck className="w-4 h-4 text-[#B58A3A]" />
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Operational Status</span>
+              <ShieldCheck className="w-4 h-4 text-[#B58A3A]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">Active</div>
+            <div className="text-[11px] text-[#71866F] font-medium">Ready for on-site duties</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">Active</div>
-          <div className="text-[11px] text-[#71866F] font-medium">Ready for on-site duties</div>
         </div>
-      </div>
+      )}
 
       {/* DUTY SHIFTS LIST */}
       <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-4">
         <div className="flex justify-between items-center border-b border-[#E6D8C3] pb-4">
           <div>
-            <h3 className="text-base sm:text-lg font-bold text-[#1F1713]">My Assigned Duty Shifts</h3>
-            <p className="text-xs text-[#786B61]">Check in when you arrive at your designated campus event station</p>
+            <h3 className="text-base sm:text-lg font-bold text-[#1F1713]">
+              {activeTab === 'checkin' ? 'On-Site Shift Check-In Station' : 'My Assigned Duty Shifts'}
+            </h3>
+            <p className="text-xs text-[#786B61]">
+              {activeTab === 'checkin'
+                ? 'Pending check-ins appear first so you can record on-site arrival immediately'
+                : 'Check in when you arrive at your designated campus event station'}
+            </p>
           </div>
 
           <button
@@ -165,7 +179,7 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
             <div className="w-6 h-6 border-2 border-[#E6D8C3] border-t-[#C6A15B] rounded-full animate-spin mx-auto"></div>
             <div>Loading assigned shifts...</div>
           </div>
-        ) : duties.length === 0 ? (
+        ) : displayedDuties.length === 0 ? (
           <div className="text-center py-16 px-6 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
             <ClipboardList className="w-10 h-10 text-[#E6D8C3] mx-auto" />
             <h4 className="text-base font-bold text-[#1F1713]">No volunteer shifts assigned</h4>
@@ -175,7 +189,7 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {duties.map((duty) => {
+            {displayedDuties.map((duty) => {
               const event = typeof duty.eventId === 'object' ? duty.eventId : null;
               const eventTitle = event ? event.title : `Event #${duty.eventId}`;
               const venueName =
@@ -191,7 +205,7 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#FBF7EF] text-[#B58A3A] border border-[#E6D8C3]">
-                        {duty.roleDescription || 'Logistics Staff'}
+                        {duty.assignedRole || duty.roleDescription || 'Logistics Staff'}
                       </span>
                       {duty.isCheckedIn ? (
                         <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-[#71866F]/10 text-[#71866F] border border-[#71866F]/20 flex items-center gap-1">
@@ -224,7 +238,7 @@ export const VolunteerDashboard: React.FC<VolunteerDashboardProps> = () => {
                     {duty.isCheckedIn ? (
                       <div className="text-[11px] text-[#71866F] font-medium flex items-center gap-1.5 py-1">
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>Checked in at {new Date(duty.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span>Checked in at {new Date(duty.checkedInAt || duty.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                       </div>
                     ) : (
                       <button

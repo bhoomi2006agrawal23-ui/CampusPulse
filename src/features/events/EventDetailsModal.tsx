@@ -39,6 +39,8 @@ export const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
   const regEnd = new Date(event.registrationEnd);
   const isRegWindowOpen = now >= regStart && now <= regEnd;
   const isFull = event.registeredCount >= event.capacity;
+  const isStatusOpen = event.status === 'RegistrationOpen';
+  const canRegister = isStatusOpen && isRegWindowOpen && !isFull;
 
   const categoryName = typeof event.categoryId === 'object' ? event.categoryId?.name : 'General';
   const venueName =
@@ -242,10 +244,22 @@ export const EventDetailsModal: React.FC<EventDetailsModalProps> = ({
               ) : (
                 <button
                   onClick={() => onRegisterClick(event)}
-                  disabled={!isRegWindowOpen || isFull || event.status === 'Cancelled' || event.status === 'EventCompleted'}
+                  disabled={!canRegister}
                   className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-bold shadow-xs hover:shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <span>{isFull ? 'Capacity Reached' : 'Register Now'}</span>
+                  <span>
+                    {isFull
+                      ? 'Capacity Reached'
+                      : event.status === 'Cancelled'
+                      ? 'Event Cancelled'
+                      : !isStatusOpen
+                      ? 'Registration Closed'
+                      : now < regStart
+                      ? 'Opens Soon'
+                      : !isRegWindowOpen
+                      ? 'Window Closed'
+                      : 'Register Now'}
+                  </span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}

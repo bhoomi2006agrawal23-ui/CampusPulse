@@ -3,16 +3,19 @@ import { useAuth } from '../../context/AuthContext.js';
 import { apiClient } from '../../api/client.js';
 import { EventItem } from '../events/EventCard.js';
 import { EventFormModal } from '../events/EventFormModal.js';
+import { EventLifecycleModal } from '../events/EventLifecycleModal.js';
 import { ParticipantRosterModal } from '../events/ParticipantRosterModal.js';
 import { EventDetailsModal } from '../events/EventDetailsModal.js';
 import { VolunteerManagementModal } from '../volunteers/VolunteerManagementModal.js';
 import { JudgeManagementModal } from '../judges/JudgeManagementModal.js';
-import { ScheduleFormModal } from '../schedules/ScheduleFormModal.js';
+import { OrganizerScheduleModal } from '../schedules/OrganizerScheduleModal.js';
+import { VenueFormModal } from '../venues/VenueFormModal.js';
 import { OrganizerResultsModal } from '../results/OrganizerResultsModal.js';
 import { OrganizerAttendanceModal } from '../attendance/OrganizerAttendanceModal.js';
 import { OrganizerCertificateModal } from '../certificates/OrganizerCertificateModal.js';
 import { OrganizerAnnouncementModal } from '../announcements/OrganizerAnnouncementModal.js';
 import { OrganizerReportModal } from '../reports/OrganizerReportModal.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 import {
   Calendar,
   Users,
@@ -29,13 +32,16 @@ import {
   FileText,
   CheckSquare,
   Trash2,
+  GitBranch,
+  Building,
+  Eye,
 } from 'lucide-react';
 
 interface OrganizerDashboardProps {
   activeTab?: string;
 }
 
-export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
+export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = ({ activeTab = 'overview' }) => {
   const { user } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
@@ -43,10 +49,19 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('');
 
   // Modals state
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
+
+  const [lifecycleModalOpen, setLifecycleModalOpen] = useState(false);
+  const [selectedLifecycleEvent, setSelectedLifecycleEvent] = useState<EventItem | null>(null);
+
+  const [deleteTargetEvent, setDeleteTargetEvent] = useState<EventItem | null>(null);
+  const [deletingEvent, setDeletingEvent] = useState(false);
+
+  const [venueModalOpen, setVenueModalOpen] = useState(false);
 
   const [rosterModalOpen, setRosterModalOpen] = useState(false);
   const [selectedRosterEvent, setSelectedRosterEvent] = useState<EventItem | null>(null);
@@ -120,18 +135,23 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
     setTimeout(() => setNotification(null), 3500);
   };
 
-  const handleDeleteEvent = async (ev: EventItem) => {
-    const evId = ev._id || ev.id || '';
-    const confirm = window.confirm(
-      `Are you sure you want to delete or cancel event "${ev.title}"?\n\nIf participants are already registered, the event will be safely transitioned to "Cancelled" to preserve records. If no one has registered yet, the draft event will be permanently deleted.`
-    );
-    if (!confirm) return;
+  const handleRequestDeleteEvent = (ev: EventItem) => {
+    setDeleteTargetEvent(ev);
+  };
 
+  const handleConfirmDeleteEvent = async () => {
+    if (!deleteTargetEvent) return;
+    const evId = deleteTargetEvent._id || deleteTargetEvent.id || '';
+    setDeletingEvent(true);
     setError(null);
+
     const res = await apiClient<{ action: string; message: string; event?: any }>(
       `/api/events/${evId}`,
       { method: 'DELETE' }
     );
+
+    setDeletingEvent(false);
+    setDeleteTargetEvent(null);
 
     if (res.success) {
       setNotification(res.data?.message || 'Event status updated.');
@@ -143,6 +163,7 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
   };
 
   const totalRegistrations = events.reduce((acc, curr) => acc + (curr.registeredCount || 0), 0);
+  const filteredEvents = statusFilter ? events.filter((e) => e.status === statusFilter) : events;
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -236,59 +257,359 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
 
       {/* Notifications / Alerts */}
       {notification && (
-        <div className="p-4 rounded-2xl bg-[#71866F]/10 border border-[#71866F]/30 text-[#71866F] text-xs flex items-center gap-2 font-semibold shadow-xs">
-          <CheckCircle className="w-4 h-4 text-[#71866F]" />
-          <span>{notification}</span>
+        <div className="p-4 rounded-2xl bg-[#71866F]/10 border border-[#71866F]/30 text-[#71866F] text-xs flex items-center justify-between gap-2 font-semibold shadow-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 text-[#71866F]" />
+            <span>{notification}</span>
+          </div>
+          <button onClick={() => setNotification(null)} className="hover:opacity-75 cursor-pointer">✕</button>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-2xl bg-[#A9675D]/10 border border-[#A9675D]/30 text-[#A9675D] text-xs flex items-center gap-2 font-semibold shadow-xs">
-          <AlertCircle className="w-4 h-4" />
-          <span>{error}</span>
+        <div className="p-4 rounded-2xl bg-[#A9675D]/10 border border-[#A9675D]/30 text-[#A9675D] text-xs flex items-center justify-between gap-2 font-semibold shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)} className="hover:opacity-75 cursor-pointer">✕</button>
         </div>
       )}
 
-      {/* KPI METRIC CARDS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Total Events</span>
-            <Calendar className="w-4 h-4 text-[#C6A15B]" />
+      {/* KPI METRIC CARDS (Overview) */}
+      {activeTab === 'overview' && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Total Events</span>
+              <Calendar className="w-4 h-4 text-[#C6A15B]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{events.length}</div>
+            <div className="text-[11px] text-[#786B61]">Under management</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{events.length}</div>
-          <div className="text-[11px] text-[#786B61]">Under management</div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Registrations</span>
-            <Users className="w-4 h-4 text-[#71866F]" />
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Registrations</span>
+              <Users className="w-4 h-4 text-[#71866F]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{totalRegistrations}</div>
+            <div className="text-[11px] text-[#71866F] font-medium">Enrolled participants</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{totalRegistrations}</div>
-          <div className="text-[11px] text-[#71866F] font-medium">Enrolled participants</div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Campus Venues</span>
-            <MapPin className="w-4 h-4 text-[#B58A3A]" />
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Campus Venues</span>
+              <MapPin className="w-4 h-4 text-[#B58A3A]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{venues.length}</div>
+            <div className="text-[11px] text-[#786B61]">Available facilities</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{venues.length}</div>
-          <div className="text-[11px] text-[#786B61]">Available facilities</div>
-        </div>
 
-        <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
-          <div className="flex items-center justify-between text-[#786B61]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider">Categories</span>
-            <Trophy className="w-4 h-4 text-[#C6A15B]" />
+          <div className="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E6D8C3] shadow-2xs space-y-1">
+            <div className="flex items-center justify-between text-[#786B61]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">Categories</span>
+              <Trophy className="w-4 h-4 text-[#C6A15B]" />
+            </div>
+            <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{categories.length}</div>
+            <div className="text-[11px] text-[#786B61]">Specialized tracks</div>
           </div>
-          <div className="text-2xl sm:text-3xl font-bold text-[#1F1713]">{categories.length}</div>
-          <div className="text-[11px] text-[#786B61]">Specialized tracks</div>
         </div>
-      </div>
+      )}
 
-      {/* MANAGED EVENTS TABLE */}
+      {/* TAB: PARTICIPANT ROSTERS & ATTENDANCE */}
+      {activeTab === 'roster' && (
+        <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#E6D8C3] pb-4">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Participant Rosters & Attendance Desks</h2>
+              <p className="text-xs text-[#786B61]">Inspect enrolled student rosters and check in participants on event day</p>
+            </div>
+            <button
+              onClick={fetchData}
+              disabled={loading}
+              className="px-3.5 py-2 rounded-xl bg-[#FBF7EF] hover:bg-[#F7F0E3] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center gap-2 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#C6A15B]' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+          {events.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[#786B61]">Create an event first to manage participant rosters.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {events.map((ev) => (
+                <div key={ev._id || ev.id} className="p-5 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-sm text-[#1F1713]">{ev.title}</h4>
+                      <div className="text-[11px] font-mono text-[#786B61]">{ev.eventCode} • {ev.registeredCount} / {ev.capacity} registered</div>
+                    </div>
+                    {getStatusBadge(ev.status)}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setSelectedRosterEvent(ev);
+                        setRosterModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#FFFDF8] hover:bg-[#FFF8E7] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#5A1E2D]" />
+                      <span>Participant Roster</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSelectedAttEvent(ev);
+                        setAttendanceModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#71866F] hover:bg-[#5E735C] text-[#FFFDF8] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <CheckSquare className="w-3.5 h-3.5" />
+                      <span>Mark Attendance</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: SCHEDULES & VENUES */}
+      {activeTab === 'schedules' && (
+        <div className="space-y-6">
+          <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#E6D8C3] pb-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Event Timetables & Session Agendas</h2>
+                <p className="text-xs text-[#786B61]">Create, inspect, edit, and remove event sessions with automatic venue conflict checks</p>
+              </div>
+            </div>
+            {events.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#786B61]">No events available for scheduling yet.</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {events.map((ev) => (
+                  <div key={ev._id || ev.id} className="p-5 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h4 className="font-bold text-sm text-[#1F1713] truncate">{ev.title}</h4>
+                      <div className="text-[11px] text-[#786B61] mt-0.5">
+                        {new Date(ev.startDateTime).toLocaleDateString()} • {ev.status}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setSelectedSchedEvent(ev);
+                        setScheduleModalOpen(true);
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      <span>Manage Schedule</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#E6D8C3] pb-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Campus Venues & Facilities</h2>
+                <p className="text-xs text-[#786B61]">Register and inspect campus spaces available for event & session scheduling</p>
+              </div>
+              <button
+                onClick={() => setVenueModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Venue</span>
+              </button>
+            </div>
+            {venues.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[#786B61] space-y-2">
+                <Building className="w-8 h-8 text-[#D8C3A5] mx-auto" />
+                <p>No campus venues registered yet. Add a venue to start scheduling sessions.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {venues.map((v) => (
+                  <div key={v._id || v.id || v.name} className="p-4 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-sm text-[#1F1713]">{v.name}</h4>
+                        <div className="text-[11px] text-[#786B61]">{v.building}</div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-lg bg-[#FFFDF8] border border-[#E6D8C3] text-[10px] font-semibold text-[#3D6A4E]">
+                        Cap: {v.capacity}
+                      </span>
+                    </div>
+                    {v.collegeName && <div className="text-[10px] font-medium text-[#5A1E2D]">{v.collegeName}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: STAFF (VOLUNTEERS & JUDGES) */}
+      {activeTab === 'staff' && (
+        <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="border-b border-[#E6D8C3] pb-4">
+            <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Volunteers & Judges Coordination</h2>
+            <p className="text-xs text-[#786B61]">Assign logistics volunteers and competition panel judges to your events</p>
+          </div>
+          {events.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[#786B61]">Create an event first to assign staff.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {events.map((ev) => (
+                <div key={ev._id || ev.id} className="p-5 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-sm text-[#1F1713]">{ev.title}</h4>
+                      <div className="text-[11px] font-mono text-[#786B61]">{ev.eventCode}</div>
+                    </div>
+                    {getStatusBadge(ev.status)}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => {
+                        setSelectedVolEvent(ev);
+                        setVolModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#FFFDF8] hover:bg-[#FFF8E7] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-3.5 h-3.5 text-[#5A1E2D]" />
+                      <span>Manage Volunteers</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSelectedJudgeEvent(ev);
+                        setJudgeModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                      <span>Manage Judges</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: RESULTS & CERTIFICATES */}
+      {activeTab === 'results' && (
+        <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="border-b border-[#E6D8C3] pb-4">
+            <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Results, Standings & Merit Certificates</h2>
+            <p className="text-xs text-[#786B61]">Finalize competition rankings, publish results, and issue verified digital certificates</p>
+          </div>
+          {events.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[#786B61]">No events available yet.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {events.map((ev) => (
+                <div key={ev._id || ev.id} className="p-5 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-bold text-sm text-[#1F1713]">{ev.title}</h4>
+                      <div className="text-[11px] font-mono text-[#786B61]">{ev.eventCode}</div>
+                    </div>
+                    {getStatusBadge(ev.status)}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => {
+                        setSelectedResultsEvent(ev);
+                        setResultsModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#FFFDF8] hover:bg-[#FFF8E7] text-[#B58A3A] border border-[#E6D8C3] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Trophy className="w-3.5 h-3.5" />
+                      <span>Results & Rankings</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setSelectedCertEvent(ev);
+                        setCertModalOpen(true);
+                      }}
+                      className="flex-1 py-2 px-3 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                      <span>Certificates</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: REPORTS & BULLETINS */}
+      {activeTab === 'reports' && (
+        <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="border-b border-[#E6D8C3] pb-4">
+            <h2 className="text-base sm:text-lg font-bold text-[#1F1713]">Event Analytics, Reports & Bulletins</h2>
+            <p className="text-xs text-[#786B61]">Generate attendance & participation summary reports or broadcast event bulletins</p>
+          </div>
+          {events.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[#786B61]">No events available for analytics yet.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {events.map((ev) => {
+                const pct = ev.capacity > 0 ? Math.min(100, Math.round(((ev.registeredCount || 0) / ev.capacity) * 100)) : 0;
+                return (
+                  <div key={ev._id || ev.id} className="p-5 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h4 className="font-bold text-sm text-[#1F1713]">{ev.title}</h4>
+                        <div className="text-[11px] text-[#786B61]">{ev.registeredCount} / {ev.capacity} seats filled ({pct}%)</div>
+                      </div>
+                      {getStatusBadge(ev.status)}
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-[#E6D8C3] overflow-hidden">
+                      <div className="h-full bg-[#5A1E2D] rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          setSelectedReportEvent(ev);
+                          setReportModalOpen(true);
+                        }}
+                        className="flex-1 py-2 px-3 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Analytics Report</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setSelectedAnnEvent(ev);
+                          setAnnModalOpen(true);
+                        }}
+                        className="flex-1 py-2 px-3 rounded-xl bg-[#FFFDF8] hover:bg-[#FFF8E7] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Megaphone className="w-3.5 h-3.5 text-[#B58A3A]" />
+                        <span>Bulletins</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MANAGED EVENTS TABLE (Overview & Events tabs) */}
+      {(activeTab === 'overview' || activeTab === 'events') && (
       <div className="bg-[#FFFDF8] rounded-3xl border border-[#E6D8C3] p-5 sm:p-7 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-[#E6D8C3] pb-4">
           <div>
@@ -296,29 +617,62 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
             <p className="text-xs text-[#786B61]">Lifecycle actions, attendance tracking, scoring, and certificate issuance</p>
           </div>
 
-          <button
-            onClick={fetchData}
-            disabled={loading}
-            className="px-3.5 py-2 rounded-xl bg-[#FBF7EF] hover:bg-[#F7F0E3] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#C6A15B]' : ''}`} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-[#FBF7EF] border border-[#E6D8C3] text-xs text-[#2B211C] focus:outline-none cursor-pointer"
+            >
+              <option value="">All Stages ({events.length})</option>
+              <option value="Draft">Draft</option>
+              <option value="Published">Published</option>
+              <option value="RegistrationOpen">Registration Open</option>
+              <option value="RegistrationClosed">Registration Closed</option>
+              <option value="EventUpcoming">Upcoming</option>
+              <option value="EventOngoing">Ongoing</option>
+              <option value="EventCompleted">Completed</option>
+              <option value="ResultsPublished">Results Published</option>
+              <option value="CertificatesGenerated">Certificates Generated</option>
+              <option value="Archived">Archived</option>
+              <option value="Cancelled">Cancelled</option>
+            </select>
+            <button
+              onClick={fetchData}
+              disabled={loading}
+              className="px-3.5 py-2 rounded-xl bg-[#FBF7EF] hover:bg-[#F7F0E3] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#C6A15B]' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
 
-        {events.length === 0 ? (
+        {filteredEvents.length === 0 ? (
           <div className="text-center py-12 px-6 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-3">
             <Calendar className="w-10 h-10 text-[#E6D8C3] mx-auto" />
-            <h4 className="text-base font-bold text-[#1F1713]">Create your first event</h4>
+            <h4 className="text-base font-bold text-[#1F1713]">
+              {statusFilter ? `No events in "${statusFilter}" stage` : 'Create your first event'}
+            </h4>
             <p className="text-xs text-[#786B61] max-w-sm mx-auto">
-              Start by creating your first campus event to open registrations for students.
+              {statusFilter
+                ? 'Try selecting a different lifecycle stage filter or create a new event.'
+                : 'Start by creating your first campus event to open registrations for students.'}
             </p>
-            <button
-              onClick={handleCreateNew}
-              className="px-4 py-2 rounded-xl bg-[#C6A15B] text-[#FFFDF8] text-xs font-semibold shadow-2xs hover:bg-[#B58A3A] transition-colors cursor-pointer"
-            >
-              + Create Event
-            </button>
+            {statusFilter ? (
+              <button
+                onClick={() => setStatusFilter('')}
+                className="px-4 py-2 rounded-xl bg-[#FFFDF8] text-[#2B211C] border border-[#E6D8C3] text-xs font-semibold cursor-pointer"
+              >
+                Show All Stages
+              </button>
+            ) : (
+              <button
+                onClick={handleCreateNew}
+                className="px-4 py-2 rounded-xl bg-[#C6A15B] text-[#FFFDF8] text-xs font-semibold shadow-2xs hover:bg-[#B58A3A] transition-colors cursor-pointer"
+              >
+                + Create Event
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -326,14 +680,14 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
               <thead className="bg-[#FBF7EF] text-[#786B61] uppercase tracking-wider text-[10px]">
                 <tr>
                   <th className="py-3 px-3.5 rounded-l-xl">Event</th>
-                  <th className="py-3 px-3.5">Status</th>
+                  <th className="py-3 px-3.5">Lifecycle Stage</th>
                   <th className="py-3 px-3.5">Capacity</th>
                   <th className="py-3 px-3.5">Operations & Desks</th>
                   <th className="py-3 px-3.5 rounded-r-xl text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E6D8C3]">
-                {events.map((ev) => {
+                {filteredEvents.map((ev) => {
                   const evId = ev._id || ev.id || '';
 
                   return (
@@ -343,7 +697,21 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
                         <div className="text-[10px] text-[#786B61] font-mono">{ev.eventCode}</div>
                       </td>
 
-                      <td className="py-3.5 px-3.5">{getStatusBadge(ev.status)}</td>
+                      <td className="py-3.5 px-3.5">
+                        <div className="flex flex-col items-start gap-1">
+                          {getStatusBadge(ev.status)}
+                          <button
+                            onClick={() => {
+                              setSelectedLifecycleEvent(ev);
+                              setLifecycleModalOpen(true);
+                            }}
+                            className="text-[10px] font-semibold text-[#5A1E2D] hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>Advance Stage</span>
+                          </button>
+                        </div>
+                      </td>
 
                       <td className="py-3.5 px-3.5">
                         <span className="font-mono text-xs font-semibold text-[#2B211C]">
@@ -439,6 +807,17 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => {
+                              setSelectedDetailsEvent(ev);
+                              setDetailsModalOpen(true);
+                            }}
+                            title="View Event Details"
+                            className="p-1.5 rounded-lg bg-[#FBF7EF] hover:bg-[#F7F0E3] text-[#786B61] border border-[#E6D8C3] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => {
                               setSelectedVolEvent(ev);
                               setVolModalOpen(true);
                             }}
@@ -464,7 +843,7 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
                               setSelectedSchedEvent(ev);
                               setScheduleModalOpen(true);
                             }}
-                            title="Event Schedule"
+                            title="Manage Event Schedule"
                             className="p-1.5 rounded-lg bg-[#FBF7EF] hover:bg-[#F7F0E3] text-[#786B61] border border-[#E6D8C3] transition-colors cursor-pointer"
                           >
                             <Clock className="w-3.5 h-3.5" />
@@ -479,7 +858,7 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
                           </button>
 
                           <button
-                            onClick={() => handleDeleteEvent(ev)}
+                            onClick={() => handleRequestDeleteEvent(ev)}
                             title="Cancel or Delete Event"
                             className="p-1.5 rounded-lg bg-[#FFF8E7] hover:bg-[#8B2635]/15 text-[#8B2635] border border-[#D8C3A5] transition-colors cursor-pointer"
                           >
@@ -495,6 +874,7 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Modals */}
       <EventFormModal
@@ -544,17 +924,53 @@ export const OrganizerDashboard: React.FC<OrganizerDashboardProps> = () => {
       )}
 
       {selectedSchedEvent && (
-        <ScheduleFormModal
+        <OrganizerScheduleModal
           eventId={selectedSchedEvent._id || selectedSchedEvent.id || ''}
+          eventTitle={selectedSchedEvent.title}
           venues={venues}
           isOpen={scheduleModalOpen}
           onClose={() => setScheduleModalOpen(false)}
-          onSuccess={() => {
-            setNotification('Schedule updated');
+          onUpdated={() => {
+            setNotification('Event schedule updated');
             setTimeout(() => setNotification(null), 3000);
           }}
         />
       )}
+
+      <EventLifecycleModal
+        event={selectedLifecycleEvent}
+        isOpen={lifecycleModalOpen}
+        onClose={() => setLifecycleModalOpen(false)}
+        onSuccess={(_updatedEvent, nextStatus) => {
+          setLifecycleModalOpen(false);
+          setNotification(`Event lifecycle transitioned to "${nextStatus}"`);
+          fetchData();
+          setTimeout(() => setNotification(null), 3500);
+        }}
+      />
+
+      <VenueFormModal
+        isOpen={venueModalOpen}
+        defaultCollegeName={user?.collegeName || 'CampusPulse Institute of Technology'}
+        onClose={() => setVenueModalOpen(false)}
+        onSuccess={(newVenue) => {
+          setVenueModalOpen(false);
+          setVenues((prev) => [...prev, newVenue]);
+          setNotification(`Venue "${newVenue.name}" added successfully`);
+          setTimeout(() => setNotification(null), 3500);
+        }}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(deleteTargetEvent)}
+        title="Delete or Cancel Event"
+        message={`Are you sure you want to delete or cancel "${deleteTargetEvent?.title}"?\n\nIf participants are already registered, the event will be safely transitioned to "Cancelled" to preserve records. Otherwise, the draft event will be deleted.`}
+        confirmText="Proceed"
+        variant="danger"
+        loading={deletingEvent}
+        onConfirm={handleConfirmDeleteEvent}
+        onClose={() => setDeleteTargetEvent(null)}
+      />
 
       {selectedResultsEvent && (
         <OrganizerResultsModal

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext.js';
+import { ProfileModal } from '../features/profile/ProfileModal.js';
 import {
   LayoutDashboard,
   Calendar,
@@ -16,6 +17,7 @@ import {
   Trophy,
   CheckSquare,
   FileCheck,
+  UserCheck,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -25,6 +27,7 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => {
   const { user, logout } = useAuth();
+  const [profileOpen, setProfileOpen] = useState(false);
 
   if (!user) return null;
 
@@ -109,6 +112,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => 
               {user.role}
             </span>
           </div>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FFFCF5] hover:bg-[#D8C3A5]/30 border border-[#D8C3A5] text-[11px] font-semibold text-[#5A1E2D] transition-colors cursor-pointer"
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Profile & Security</span>
+          </button>
         </div>
 
         {/* Navigation Section */}
@@ -147,6 +158,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab }) => 
           <span>Sign Out</span>
         </button>
       </div>
+
+      <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
     </aside>
   );
 };

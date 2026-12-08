@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { EventItem } from './EventCard.js';
 import { X, Check, AlertCircle, Ticket, MapPin, Users, CheckCircle2 } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
@@ -16,14 +16,24 @@ export const RegistrationConfirmModal: React.FC<RegistrationConfirmModalProps> =
   onClose,
   onSuccess,
 }) => {
-  if (!isOpen || !event) return null;
-
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedPass, setConfirmedPass] = useState<any | null>(null);
 
-  const eventId = event._id || event.id;
+  const eventId = event?._id || event?.id;
+
+  useEffect(() => {
+    if (isOpen) {
+      setNotes('');
+      setLoading(false);
+      setError(null);
+      setConfirmedPass(null);
+    }
+  }, [isOpen, eventId]);
+
+  if (!isOpen || !event) return null;
+
   const venueName =
     typeof event.primaryVenueId === 'object' && event.primaryVenueId?.name
       ? event.primaryVenueId.name
@@ -70,7 +80,7 @@ export const RegistrationConfirmModal: React.FC<RegistrationConfirmModalProps> =
 
             <div className="p-4 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3] space-y-2 text-xs">
               <div className="font-mono text-[11px] font-bold text-[#B58A3A]">
-                Ticket #{confirmedPass.ticketCode}
+                Ticket #{confirmedPass.registrationCode || confirmedPass.ticketCode}
               </div>
               <div className="font-bold text-sm text-[#2B211C]">{event.title}</div>
               {venueName && <div className="text-[#786B61]">{venueName}</div>}

@@ -12,18 +12,42 @@ interface EventFormModalProps {
   onSuccess: (savedEvent: any) => void;
 }
 
+const toInputDatetime = (dateVal: string | Date | undefined) => {
+  if (!dateVal) return '';
+  try {
+    const d = new Date(dateVal);
+    const tzOffset = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
+  } catch {
+    return '';
+  }
+};
+
+const getDefaultDates = () => {
+  const defaultStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  const defaultEnd = new Date(defaultStart.getTime() + 4 * 60 * 60 * 1000);
+  const defaultRegStart = new Date(Date.now());
+  const defaultRegEnd = new Date(defaultStart.getTime() - 24 * 60 * 60 * 1000);
+  return {
+    startDateTime: toInputDatetime(defaultStart),
+    endDateTime: toInputDatetime(defaultEnd),
+    registrationStart: toInputDatetime(defaultRegStart),
+    registrationEnd: toInputDatetime(defaultRegEnd),
+  };
+};
+
 export const EventFormModal: React.FC<EventFormModalProps> = ({
   event,
   isOpen,
   categories,
-  venues: initialVenues,
+  venues: _initialVenues,
   onClose,
   onSuccess,
 }) => {
-  if (!isOpen) return null;
-
   const isEditing = Boolean(event);
   const eventId = event?._id || event?.id;
+
+  const initialDefaults = getDefaultDates();
 
   const [title, setTitle] = useState(event?.title || '');
   const [description, setDescription] = useState(event?.description || '');
@@ -38,9 +62,9 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
 
   const [collegeVenues, setCollegeVenues] = useState<any[]>([]);
   const [venuesLoading, setVenuesLoading] = useState(false);
-  const [primaryVenueId, setPrimaryVenueId] = useState(
+  const [primaryVenueId, setPrimaryVenueId] = useState<string>(
     typeof event?.primaryVenueId === 'object'
-      ? event?.primaryVenueId?._id || event?.primaryVenueId?.id
+      ? event?.primaryVenueId?._id || event?.primaryVenueId?.id || ''
       : event?.primaryVenueId || ''
   );
 
@@ -54,39 +78,103 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
   const [addingVenue, setAddingVenue] = useState(false);
   const [venueError, setVenueError] = useState<string | null>(null);
 
-  // Fetch venues whenever collegeName changes
+  const [startDateTime, setStartDateTime] = useState(
+    event ? toInputDatetime(event.startDateTime) : initialDefaults.startDateTime
+  );
+  const [endDateTime, setEndDateTime] = useState(
+    event ? toInputDatetime(event.endDateTime) : initialDefaults.endDateTime
+  );
+  const [registrationStart, setRegistrationStart] = useState(
+    event ? toInputDatetime(event.registrationStart) : initialDefaults.registrationStart
+  );
+  const [registrationEnd, setRegistrationEnd] = useState(
+    event ? toInputDatetime(event.registrationEnd) : initialDefaults.registrationEnd
+  );
+  const [capacity, setCapacity] = useState(event?.capacity || 100);
+  const [bannerUrl, setBannerUrl] = useState(event?.bannerUrl || '');
+  const [eligibility, setEligibility] = useState(event?.eligibility || '');
+  const [instructions, setInstructions] = useState(event?.instructions || '');
+
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Synchronize form state when modal opens or switches between Create / Edit modes
   useEffect(() => {
+    if (!isOpen) return;
+
+    const defaults = getDefaultDates();
+    const nextCategoryId =
+      typeof event?.categoryId === 'object'
+        ? event?.categoryId?._id || event?.categoryId?.id || ''
+        : event?.categoryId || categories[0]?._id || categories[0]?.id || '';
+    const nextVenueId =
+      typeof event?.primaryVenueId === 'object'
+        ? event?.primaryVenueId?._id || event?.primaryVenueId?.id || ''
+        : event?.primaryVenueId || '';
+
+    setTitle(event?.title || '');
+    setDescription(event?.description || '');
+    setCollegeName(event?.collegeName || 'CampusPulse Institute of Technology');
+    setCategoryId(nextCategoryId);
+    setPrimaryVenueId(nextVenueId);
+    setStartDateTime(event ? toInputDatetime(event.startDateTime) : defaults.startDateTime);
+    setEndDateTime(event ? toInputDatetime(event.endDateTime) : defaults.endDateTime);
+    setRegistrationStart(event ? toInputDatetime(event.registrationStart) : defaults.registrationStart);
+    setRegistrationEnd(event ? toInputDatetime(event.registrationEnd) : defaults.registrationEnd);
+    setCapacity(event?.capacity || 100);
+    setBannerUrl(event?.bannerUrl || '');
+    setEligibility(event?.eligibility || '');
+    setInstructions(event?.instructions || '');
+    setShowAddVenue(false);
+    setVenueError(null);
+    setErrorMessage(null);
+    setLoading(false);
+  }, [isOpen, event, categories]);
+
+  // Fetch venues whenever modal is open and collegeName changes
+  useEffect(() => {
+    if (!isOpen) return;
+
     if (!collegeName.trim()) {
       setCollegeVenues([]);
       setPrimaryVenueId('');
       return;
     }
 
+    let cancelled = false;
     setVenuesLoading(true);
     apiClient<{ venues: any[] }>(`/api/venues?collegeName=${encodeURIComponent(collegeName.trim())}`)
       .then((res) => {
+        if (cancelled) return;
         if (res.success && res.data?.venues) {
-          setCollegeVenues(res.data.venues);
-          // If current primaryVenueId is not in this college's venues, select first available or clear
-          const exists = res.data.venues.some(
-            (v: any) => (v._id || v.id) === primaryVenueId
-          );
-          if (!exists) {
-            setPrimaryVenueId(res.data.venues[0]?._id || res.data.venues[0]?.id || '');
-          }
+          const fetchedVenues = res.data.venues;
+          setCollegeVenues(fetchedVenues);
+          setPrimaryVenueId((prev) => {
+            const exists = fetchedVenues.some((v: any) => (v._id || v.id) === prev);
+            return exists ? prev : fetchedVenues[0]?._id || fetchedVenues[0]?.id || '';
+          });
         } else {
           setCollegeVenues([]);
           setPrimaryVenueId('');
         }
       })
       .catch(() => {
+        if (cancelled) return;
         setCollegeVenues([]);
         setPrimaryVenueId('');
       })
       .finally(() => {
-        setVenuesLoading(false);
+        if (!cancelled) {
+          setVenuesLoading(false);
+        }
       });
-  }, [collegeName]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, collegeName]);
+
+  if (!isOpen) return null;
 
   const handleCollegeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -144,42 +232,6 @@ export const EventFormModal: React.FC<EventFormModalProps> = ({
       setVenueError(res.error?.message || 'Failed to create venue');
     }
   };
-
-  const defaultStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const defaultEnd = new Date(defaultStart.getTime() + 4 * 60 * 60 * 1000);
-  const defaultRegStart = new Date(Date.now());
-  const defaultRegEnd = new Date(defaultStart.getTime() - 24 * 60 * 60 * 1000);
-
-  const toInputDatetime = (dateVal: string | Date | undefined) => {
-    if (!dateVal) return '';
-    try {
-      const d = new Date(dateVal);
-      const tzOffset = d.getTimezoneOffset() * 60000;
-      return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
-    } catch {
-      return '';
-    }
-  };
-
-  const [startDateTime, setStartDateTime] = useState(
-    event ? toInputDatetime(event.startDateTime) : toInputDatetime(defaultStart)
-  );
-  const [endDateTime, setEndDateTime] = useState(
-    event ? toInputDatetime(event.endDateTime) : toInputDatetime(defaultEnd)
-  );
-  const [registrationStart, setRegistrationStart] = useState(
-    event ? toInputDatetime(event.registrationStart) : toInputDatetime(defaultRegStart)
-  );
-  const [registrationEnd, setRegistrationEnd] = useState(
-    event ? toInputDatetime(event.registrationEnd) : toInputDatetime(defaultRegEnd)
-  );
-  const [capacity, setCapacity] = useState(event?.capacity || 100);
-  const [bannerUrl, setBannerUrl] = useState(event?.bannerUrl || '');
-  const [eligibility, setEligibility] = useState(event?.eligibility || '');
-  const [instructions, setInstructions] = useState(event?.instructions || '');
-
-  const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

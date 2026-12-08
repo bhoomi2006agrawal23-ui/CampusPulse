@@ -11,6 +11,7 @@ import { OrganizerDashboard } from './features/dashboards/OrganizerDashboard.js'
 import { JudgeDashboard } from './features/dashboards/JudgeDashboard.js';
 import { VolunteerDashboard } from './features/dashboards/VolunteerDashboard.js';
 import { AdminDashboard } from './features/dashboards/AdminDashboard.js';
+import { VerifyCertificateModal } from './features/certificates/VerifyCertificateModal.js';
 import { apiClient } from './api/client.js';
 import { CATEGORY_VISUALS } from './utils/imageAssets.js';
 import {
@@ -23,6 +24,8 @@ function AppContent() {
   const { user, isLoading } = useAuth();
   const [currentView, setCurrentView] = useState<string>('home');
   const [activeDashboardTab, setActiveDashboardTab] = useState<string>('overview');
+  const [selectedCatalogCategory, setSelectedCatalogCategory] = useState<string>('');
+  const [verifyModalOpen, setVerifyModalOpen] = useState<boolean>(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [venues, setVenues] = useState<any[]>([]);
 
@@ -41,6 +44,15 @@ function AppContent() {
     });
   }, []);
 
+  useEffect(() => {
+    setActiveDashboardTab('overview');
+  }, [user?.id, user?.role]);
+
+  const navigateToView = (view: string) => {
+    setCurrentView(view);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#FFF8E7] flex items-center justify-center text-[#2B211D]">
@@ -56,14 +68,15 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-[#FFF8E7] text-[#2B211D] flex flex-col font-sans selection:bg-[#D8C3A5] selection:text-[#5A1E2D]">
-      <Navbar currentView={currentView} setCurrentView={setCurrentView} />
+      <Navbar currentView={currentView} setCurrentView={navigateToView} />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* VIEW: HOME / EVENT CATALOG */}
         {currentView === 'home' && (
           <EventCatalog
-            onNavigateToLogin={() => setCurrentView('login')}
-            onNavigateToRegister={() => setCurrentView('register')}
+            initialCategory={selectedCatalogCategory}
+            onNavigateToLogin={() => navigateToView('login')}
+            onNavigateToRegister={() => navigateToView('register')}
           />
         )}
 
@@ -208,7 +221,10 @@ function AppContent() {
 
                     <div className="p-5 pt-0">
                       <button
-                        onClick={() => setCurrentView('home')}
+                        onClick={() => {
+                          setSelectedCatalogCategory(cat._id || cat.id || '');
+                          navigateToView('home');
+                        }}
                         className="w-full py-2 px-3 rounded-xl bg-[#FFF8E7] hover:bg-[#D8C3A5]/40 text-[#2B211D] text-xs font-semibold border border-[#D8C3A5] transition-colors cursor-pointer"
                       >
                         Explore Events
@@ -353,7 +369,24 @@ function AppContent() {
         )}
       </main>
 
-      <Footer />
+      <Footer
+        onExploreEvents={() => {
+          setSelectedCatalogCategory('');
+          setCurrentView('home');
+          setTimeout(() => {
+            document.getElementById('event-catalog-section')?.scrollIntoView({ behavior: 'smooth' });
+          }, 50);
+        }}
+        onViewCategories={() => navigateToView('categories')}
+        onViewVenues={() => navigateToView('venues')}
+        onVerifyCertificate={() => setVerifyModalOpen(true)}
+        onOpenPortal={() => navigateToView(user ? 'dashboard' : 'login')}
+      />
+
+      <VerifyCertificateModal
+        isOpen={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </div>
   );
 }

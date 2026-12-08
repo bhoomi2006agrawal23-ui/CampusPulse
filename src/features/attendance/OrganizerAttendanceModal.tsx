@@ -37,7 +37,7 @@ export const OrganizerAttendanceModal: React.FC<OrganizerAttendanceModalProps> =
     setError(null);
 
     try {
-      const res = await apiClient<{ summary: any; records: any[] }>(`/events/${eventId}/attendance`);
+      const res = await apiClient<{ summary: any; records: any[] }>(`/api/events/${eventId}/attendance`);
       if (res.success && res.data) {
         setRecords(res.data.records || []);
         setSummary(res.data.summary || {});
@@ -63,7 +63,7 @@ export const OrganizerAttendanceModal: React.FC<OrganizerAttendanceModalProps> =
     setError(null);
 
     try {
-      const res = await apiClient(`/events/${eventId}/attendance/${registrationId}`, {
+      const res = await apiClient(`/api/events/${eventId}/attendance/${registrationId}`, {
         method: 'PATCH',
         body: JSON.stringify({ status }),
       });

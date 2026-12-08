@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, UserPlus, Clock, MapPin, Trash2, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 
 interface VolunteerAssignment {
   _id?: string;
@@ -30,8 +31,6 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
   isOpen,
   onClose,
 }) => {
-  if (!isOpen) return null;
-
   const [volunteers, setVolunteers] = useState<VolunteerAssignment[]>([]);
   const [availableUsers, setAvailableUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,13 +48,14 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const fetchData = async () => {
+    if (!eventId) return;
     setLoading(true);
     const res = await apiClient<{ volunteers: VolunteerAssignment[] }>(`/api/events/${eventId}/volunteers`);
     if (res.success && res.data) {
       setVolunteers(res.data.volunteers);
     }
 
-    const userRes = await apiClient<{ users: any[] }>('/api/users');
+    const userRes = await apiClient<{ users: any[] }>('/api/users/staff');
     if (userRes.success && userRes.data) {
       const volUsers = userRes.data.users.filter((u) => u.role === 'Volunteer');
       setAvailableUsers(volUsers);
@@ -66,9 +66,20 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
     setLoading(false);
   };
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
   useEffect(() => {
-    fetchData();
-  }, [eventId]);
+    if (isOpen && eventId) {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      setShowAssignForm(false);
+      setConfirmDeleteId(null);
+      fetchData();
+    }
+  }, [isOpen, eventId]);
+
+  if (!isOpen) return null;
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,13 +115,17 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
     }
   };
 
-  const handleRemove = async (assignmentId: string) => {
-    if (!window.confirm('Remove this volunteer assignment?')) return;
-    const res = await apiClient(`/api/volunteers/${assignmentId}`, { method: 'DELETE' });
+  const executeRemove = async () => {
+    if (!confirmDeleteId) return;
+    setDeleteLoading(true);
+    const res = await apiClient(`/api/volunteers/${confirmDeleteId}`, { method: 'DELETE' });
+    setDeleteLoading(false);
     if (res.success) {
+      setConfirmDeleteId(null);
       fetchData();
     } else {
-      alert(res.error?.message || 'Failed to remove assignment');
+      setErrorMessage(res.error?.message || 'Failed to remove assignment');
+      setConfirmDeleteId(null);
     }
   };
 
@@ -303,8 +318,9 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
-                          onClick={() => handleRemove(vId)}
+                          onClick={() => setConfirmDeleteId(vId)}
                           className="p-1.5 rounded-lg hover:bg-[#A9675D]/10 text-[#A9675D] transition-colors cursor-pointer"
+                          title="Remove Volunteer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -317,6 +333,17 @@ export const VolunteerManagementModal: React.FC<VolunteerManagementModalProps> =
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDeleteId)}
+        title="Remove Volunteer Assignment"
+        message="Are you sure you want to remove this volunteer assignment from the event duty roster?"
+        confirmText="Remove"
+        variant="danger"
+        loading={deleteLoading}
+        onConfirm={executeRemove}
+        onClose={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 };

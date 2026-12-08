@@ -28,7 +28,7 @@ export const OrganizerReportModal: React.FC<OrganizerReportModalProps> = ({
     setError(null);
 
     try {
-      const res = await apiClient<{ reports: any[] }>(`/events/${eventId}/reports`);
+      const res = await apiClient<{ reports: any[] }>(`/api/events/${eventId}/reports`);
       if (res.success && res.data) {
         setReports(res.data.reports || []);
         if (res.data.reports?.length > 0) {
@@ -54,7 +54,7 @@ export const OrganizerReportModal: React.FC<OrganizerReportModalProps> = ({
     setError(null);
 
     try {
-      const res = await apiClient(`/events/${eventId}/reports`, {
+      const res = await apiClient(`/api/events/${eventId}/reports`, {
         method: 'POST',
       });
 

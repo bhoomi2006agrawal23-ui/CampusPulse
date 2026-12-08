@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, CheckCircle2, AlertCircle, X, Lock, Share2 } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 
 interface ResultItem {
   _id?: string;
@@ -9,6 +10,7 @@ interface ResultItem {
   score: number;
   rank?: number;
   awardTitle?: string;
+  judgeFeedback?: string;
   feedback?: string;
   isPublished?: boolean;
   isFinalized?: boolean;
@@ -41,6 +43,7 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
   const [score, setScore] = useState<number>(85);
   const [awardTitle, setAwardTitle] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [confirmAction, setConfirmAction] = useState<'finalize' | 'publish' | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -84,6 +87,7 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
           participantId: selectedStudentId,
           score,
           awardTitle: awardTitle.trim() || undefined,
+          judgeFeedback: feedback.trim() || undefined,
           feedback: feedback.trim() || undefined,
         }),
       });
@@ -105,8 +109,7 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
     setActionLoading(false);
   };
 
-  const handleFinalize = async () => {
-    if (!window.confirm('Finalize rankings for this competition? Scores will be locked.')) return;
+  const executeFinalize = async () => {
     setActionLoading(true);
     setError(null);
     try {
@@ -116,20 +119,22 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
 
       if (res.success) {
         setNotification('Rankings finalized based on current scores!');
+        setConfirmAction(null);
         fetchData();
         if (onSuccess) onSuccess();
         setTimeout(() => setNotification(null), 3000);
       } else {
         setError(res.error?.message || 'Failed to finalize rankings');
+        setConfirmAction(null);
       }
     } catch {
       setError('Error while finalizing ranks');
+      setConfirmAction(null);
     }
     setActionLoading(false);
   };
 
-  const handlePublish = async () => {
-    if (!window.confirm('Publish results to student scoreboards and generate certificates?')) return;
+  const executePublish = async () => {
     setActionLoading(true);
     setError(null);
     try {
@@ -139,14 +144,17 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
 
       if (res.success) {
         setNotification('Results successfully published to participants!');
+        setConfirmAction(null);
         fetchData();
         if (onSuccess) onSuccess();
         setTimeout(() => setNotification(null), 3000);
       } else {
         setError(res.error?.message || 'Failed to publish results');
+        setConfirmAction(null);
       }
     } catch {
       setError('Error while publishing results');
+      setConfirmAction(null);
     }
     setActionLoading(false);
   };
@@ -213,7 +221,7 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleFinalize}
+                onClick={() => setConfirmAction('finalize')}
                 disabled={actionLoading || results.length === 0}
                 className="px-3.5 py-1.5 bg-[#FFFDF8] hover:bg-[#FBF7EF] disabled:opacity-50 text-xs font-semibold text-[#1F1713] border border-[#E6D8C3] rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
               >
@@ -222,7 +230,7 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
 
               <button
                 type="button"
-                onClick={handlePublish}
+                onClick={() => setConfirmAction('publish')}
                 disabled={actionLoading || results.length === 0}
                 className="px-4 py-1.5 bg-[#C6A15B] hover:bg-[#B58A3A] disabled:opacity-50 text-xs font-semibold text-[#FFFDF8] rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
               >
@@ -367,6 +375,28 @@ export const OrganizerResultsModal: React.FC<OrganizerResultsModalProps> = ({
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmAction === 'finalize'}
+        title="Finalize Competition Rankings"
+        message="Finalize rankings for this competition? Scores will be locked and deterministic rank positions will be permanently assigned."
+        confirmText="Finalize Ranks"
+        variant="warning"
+        loading={actionLoading}
+        onConfirm={executeFinalize}
+        onClose={() => setConfirmAction(null)}
+      />
+
+      <ConfirmModal
+        isOpen={confirmAction === 'publish'}
+        title="Publish Official Results"
+        message="Publish official competition results to participant dashboards and the public scoreboard? This will notify all registered attendees."
+        confirmText="Publish Results"
+        variant="primary"
+        loading={actionLoading}
+        onConfirm={executePublish}
+        onClose={() => setConfirmAction(null)}
+      />
     </div>
   );
 };

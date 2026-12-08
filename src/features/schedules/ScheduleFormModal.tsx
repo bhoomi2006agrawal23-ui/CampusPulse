@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ScheduleItem } from './ScheduleTimeline.js';
 import { X, Calendar, MapPin, Tag, User, AlertCircle, Save } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
@@ -12,6 +12,26 @@ interface ScheduleFormModalProps {
   onSuccess: () => void;
 }
 
+const toInputDatetime = (dateVal: string | undefined) => {
+  if (!dateVal) return '';
+  try {
+    const d = new Date(dateVal);
+    const tzOffset = d.getTimezoneOffset() * 60000;
+    return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
+  } catch {
+    return '';
+  }
+};
+
+const getDefaultScheduleDates = () => {
+  const defaultStart = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+  const defaultEnd = new Date(defaultStart.getTime() + 2 * 60 * 60 * 1000);
+  return {
+    startDateTime: toInputDatetime(defaultStart.toISOString()),
+    endDateTime: toInputDatetime(defaultEnd.toISOString()),
+  };
+};
+
 export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   eventId,
   schedule,
@@ -20,32 +40,17 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  if (!isOpen) return null;
-
   const isEditing = Boolean(schedule);
   const scheduleId = schedule?._id || schedule?.id;
-
-  const toInputDatetime = (dateVal: string | undefined) => {
-    if (!dateVal) return '';
-    try {
-      const d = new Date(dateVal);
-      const tzOffset = d.getTimezoneOffset() * 60000;
-      return new Date(d.getTime() - tzOffset).toISOString().slice(0, 16);
-    } catch {
-      return '';
-    }
-  };
-
-  const defaultStart = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-  const defaultEnd = new Date(defaultStart.getTime() + 2 * 60 * 60 * 1000);
+  const initialDefaults = getDefaultScheduleDates();
 
   const [title, setTitle] = useState(schedule?.title || '');
   const [description, setDescription] = useState(schedule?.description || '');
   const [startDateTime, setStartDateTime] = useState(
-    schedule ? toInputDatetime(schedule.startDateTime) : toInputDatetime(defaultStart.toISOString())
+    schedule ? toInputDatetime(schedule.startDateTime) : initialDefaults.startDateTime
   );
   const [endDateTime, setEndDateTime] = useState(
-    schedule ? toInputDatetime(schedule.endDateTime) : toInputDatetime(defaultEnd.toISOString())
+    schedule ? toInputDatetime(schedule.endDateTime) : initialDefaults.endDateTime
   );
   const [venueId, setVenueId] = useState(
     typeof schedule?.venueId === 'object' ? schedule?.venueId?._id || schedule?.venueId?.id : schedule?.venueId || ''
@@ -55,6 +60,26 @@ export const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const defaults = getDefaultScheduleDates();
+    setTitle(schedule?.title || '');
+    setDescription(schedule?.description || '');
+    setStartDateTime(schedule ? toInputDatetime(schedule.startDateTime) : defaults.startDateTime);
+    setEndDateTime(schedule ? toInputDatetime(schedule.endDateTime) : defaults.endDateTime);
+    setVenueId(
+      typeof schedule?.venueId === 'object'
+        ? schedule?.venueId?._id || schedule?.venueId?.id || ''
+        : schedule?.venueId || ''
+    );
+    setTrackName(schedule?.trackName || 'Main Stage Track');
+    setSpeakerOrLead(schedule?.speakerOrLead || '');
+    setErrorMessage(null);
+    setLoading(false);
+  }, [isOpen, schedule]);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

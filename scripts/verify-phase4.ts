@@ -205,6 +205,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Web Security Workshop 2026',
         description: 'Advanced cyber defense workshop',
+        collegeName: 'Campus Institute of Technology',
         categoryId: '6ac25fa6e90fec98e2f56702',
         primaryVenueId: venue2Id,
         startDateTime: new Date(baseTime + 20 * 24 * 60 * 60 * 1000).toISOString(),

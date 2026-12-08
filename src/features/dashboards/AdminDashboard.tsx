@@ -3,6 +3,11 @@ import { useAuth } from '../../context/AuthContext.js';
 import { apiClient } from '../../api/client.js';
 import { EventItem } from '../events/EventCard.js';
 import { EventFormModal } from '../events/EventFormModal.js';
+import { EventLifecycleModal } from '../events/EventLifecycleModal.js';
+import { VenueFormModal } from '../venues/VenueFormModal.js';
+import { OrganizerScheduleModal } from '../schedules/OrganizerScheduleModal.js';
+import { OrganizerReportModal } from '../reports/OrganizerReportModal.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 import {
   RefreshCw,
   ShieldAlert,
@@ -20,6 +25,10 @@ import {
   Plus,
   Shield,
   X,
+  GitBranch,
+  Clock,
+  FileText,
+  BarChart2,
 } from 'lucide-react';
 
 interface AdminUser {
@@ -82,6 +91,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventItem | null>(null);
   const [eventSearch, setEventSearch] = useState('');
+  const [lifecycleModalOpen, setLifecycleModalOpen] = useState(false);
+  const [selectedLifecycleEvent, setSelectedLifecycleEvent] = useState<EventItem | null>(null);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [selectedScheduleEvent, setSelectedScheduleEvent] = useState<EventItem | null>(null);
+  const [venueModalOpen, setVenueModalOpen] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [selectedReportEvent, setSelectedReportEvent] = useState<EventItem | null>(null);
+
+  // Confirm Modal state (Users & Events)
+  const [confirmUserDelete, setConfirmUserDelete] = useState<AdminUser | null>(null);
+  const [confirmEventDelete, setConfirmEventDelete] = useState<EventItem | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
   // Global Announcement form state
   const [annTitle, setAnnTitle] = useState('');
@@ -124,7 +145,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
 
   const fetchMetrics = async () => {
     try {
-      const res = await apiClient<{ metrics: any }>('/reports/system-overview');
+      const res = await apiClient<{ metrics: any }>('/api/reports/system-overview');
       if (res.success && res.data) {
         setMetrics(res.data.metrics);
       }
@@ -260,42 +281,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
     }
   };
 
-  const handleDeleteUser = async (u: AdminUser) => {
+  const handleRequestDeleteUser = (u: AdminUser) => {
     if (u.id === user?.id) {
       setError('You cannot delete your own administrator account while logged in.');
       return;
     }
+    setConfirmUserDelete(u);
+  };
 
-    const confirm = window.confirm(
-      `Are you sure you want to delete user account "${u.name}" (${u.email})?\n\nNote: Deletion will be rejected if the user has active events or registrations to safeguard integrity.`
-    );
-    if (!confirm) return;
-
+  const handleConfirmDeleteUser = async () => {
+    if (!confirmUserDelete) return;
+    setConfirmLoading(true);
     setError(null);
-    const res = await apiClient(`/api/users/${u.id}`, { method: 'DELETE' });
+    const res = await apiClient(`/api/users/${confirmUserDelete.id}`, { method: 'DELETE' });
+    setConfirmLoading(false);
 
     if (res.success) {
-      setUsers((prev) => prev.filter((item) => item.id !== u.id));
-      setNotification(`User ${u.name} has been deleted.`);
+      const deletedName = confirmUserDelete.name;
+      setUsers((prev) => prev.filter((item) => item.id !== confirmUserDelete.id));
+      setConfirmUserDelete(null);
+      setNotification(`User ${deletedName} has been deleted.`);
       fetchAuditLogs(auditPage, auditActionFilter);
       setTimeout(() => setNotification(null), 3500);
     } else {
+      setConfirmUserDelete(null);
       setError(res.error?.message || 'Failed to delete user.');
     }
   };
 
-  const handleDeleteEvent = async (ev: EventItem) => {
-    const evId = ev._id || ev.id || '';
-    const confirm = window.confirm(
-      `Are you sure you want to delete or cancel event "${ev.title}"?\n\nIf the event has existing registrations or results, it will be safely marked as Cancelled rather than permanently deleting historical records.`
-    );
-    if (!confirm) return;
+  const handleRequestDeleteEvent = (ev: EventItem) => {
+    setConfirmEventDelete(ev);
+  };
 
+  const handleConfirmDeleteEvent = async () => {
+    if (!confirmEventDelete) return;
+    const evId = confirmEventDelete._id || confirmEventDelete.id || '';
+    setConfirmLoading(true);
     setError(null);
+
     const res = await apiClient<{ action: string; message: string; event?: any }>(
       `/api/events/${evId}`,
       { method: 'DELETE' }
     );
+    setConfirmLoading(false);
+    setConfirmEventDelete(null);
 
     if (res.success) {
       if (res.data?.action === 'cancelled') {
@@ -320,7 +349,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
     setAnnLoading(true);
     setError(null);
 
-    const res = await apiClient('/announcements', {
+    const res = await apiClient('/api/announcements', {
       method: 'POST',
       body: JSON.stringify({
         title: annTitle.trim(),
@@ -403,20 +432,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
       </div>
 
       {notification && (
-        <div className="p-4 rounded-2xl bg-[#3D6A4E]/10 border border-[#3D6A4E]/30 text-[#3D6A4E] text-xs flex items-center gap-2 font-semibold shadow-xs">
-          <CheckCircle2 className="w-4 h-4 text-[#3D6A4E]" />
-          <span>{notification}</span>
+        <div className="p-4 rounded-2xl bg-[#3D6A4E]/10 border border-[#3D6A4E]/30 text-[#3D6A4E] text-xs flex items-center justify-between gap-2 font-semibold shadow-xs">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-[#3D6A4E]" />
+            <span>{notification}</span>
+          </div>
+          <button onClick={() => setNotification(null)} className="hover:opacity-75 cursor-pointer">✕</button>
         </div>
       )}
 
       {error && (
-        <div className="p-4 rounded-2xl bg-[#8B2635]/10 border border-[#8B2635]/30 text-[#8B2635] text-xs flex items-center gap-2 font-semibold shadow-xs">
-          <AlertCircle className="w-4 h-4" />
-          <span>{error}</span>
+        <div className="p-4 rounded-2xl bg-[#8B2635]/10 border border-[#8B2635]/30 text-[#8B2635] text-xs flex items-center justify-between gap-2 font-semibold shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)} className="hover:opacity-75 cursor-pointer">✕</button>
         </div>
       )}
 
-      {/* TOP-LEVEL METRICS */}
+      {/* TOP-LEVEL METRICS (Overview & Reports) */}
+      {(activeTab === 'overview' || activeTab === 'reports') && (
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         <div className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#D8C3A5] shadow-2xs space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#857568]">Total Users</div>
@@ -444,7 +480,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
 
         <div className="p-4 rounded-2xl bg-[#FFFCF5] border border-[#D8C3A5] shadow-2xs space-y-1">
           <div className="text-[10px] font-bold uppercase tracking-wider text-[#857568]">Registrations</div>
-          <div className="text-xl sm:text-2xl font-bold text-[#2B211D]">{metrics?.registrations?.total ?? 0}</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#2B211D]">{metrics?.engagement?.registrations ?? metrics?.registrations?.total ?? 0}</div>
           <div className="text-[10px] text-[#3D6A4E] font-medium">Issued passes</div>
         </div>
 
@@ -454,8 +490,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           <div className="text-[10px] text-[#857568]">Security entries</div>
         </div>
       </div>
+      )}
 
       {/* USER & ROLE MANAGEMENT MATRIX */}
+      {(activeTab === 'overview' || activeTab === 'users') && (
       <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#D8C3A5] pb-4">
           <div>
@@ -591,7 +629,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
 
                         {/* Delete button (with safeguard checks) */}
                         <button
-                          onClick={() => handleDeleteUser(u)}
+                          onClick={() => handleRequestDeleteUser(u)}
                           disabled={u.id === user?.id}
                           title={
                             u.id === user?.id
@@ -611,8 +649,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           </table>
         </div>
       </div>
+      )}
 
       {/* ALL EVENTS MANAGEMENT (ADMIN AUTHORITY) */}
+      {(activeTab === 'overview' || activeTab === 'events') && (
       <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#D8C3A5] pb-4">
           <div>
@@ -692,6 +732,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => {
+                              setSelectedLifecycleEvent(ev);
+                              setLifecycleModalOpen(true);
+                            }}
+                            title="Advance Lifecycle Stage"
+                            className="px-2.5 py-1 rounded-lg bg-[#FFF8E7] hover:bg-[#D8C3A5]/40 text-[#5A1E2D] border border-[#D8C3A5] font-semibold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <GitBranch className="w-3 h-3" />
+                            <span>Stage</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              setSelectedScheduleEvent(ev);
+                              setScheduleModalOpen(true);
+                            }}
+                            title="Manage Event Schedule"
+                            className="px-2.5 py-1 rounded-lg bg-[#FFF8E7] hover:bg-[#D8C3A5]/40 text-[#2B211D] border border-[#D8C3A5] font-semibold text-[11px] inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>Schedule</span>
+                          </button>
+                          <button
+                            onClick={() => {
                               setEditingEvent(ev);
                               setEventModalOpen(true);
                             }}
@@ -700,7 +762,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
                             Edit
                           </button>
                           <button
-                            onClick={() => handleDeleteEvent(ev)}
+                            onClick={() => handleRequestDeleteEvent(ev)}
                             className="px-2.5 py-1 rounded-lg bg-[#FFF8E7] hover:bg-[#8B2635]/15 text-[#8B2635] border border-[#D8C3A5] font-semibold text-[11px] transition-colors cursor-pointer"
                           >
                             Cancel / Delete
@@ -715,8 +777,162 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           </table>
         </div>
       </div>
+      )}
+
+      {/* VENUES & FACILITIES MANAGEMENT TAB */}
+      {activeTab === 'venues' && (
+      <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#D8C3A5] pb-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <Building className="w-5 h-5 text-[#5A1E2D]" />
+              <h2 className="text-base sm:text-lg font-bold text-[#2B211D]">
+                Campus Venues & Facilities
+              </h2>
+            </div>
+            <p className="text-xs text-[#857568]">
+              Register and oversee collegiate auditoriums, seminar halls, and labs for campus events.
+            </p>
+          </div>
+          <button
+            onClick={() => setVenueModalOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Venue</span>
+          </button>
+        </div>
+
+        {venues.length === 0 ? (
+          <div className="py-12 text-center rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] space-y-3">
+            <Building className="w-10 h-10 text-[#D8C3A5] mx-auto" />
+            <h3 className="text-base font-bold text-[#2B211D]">No venues registered yet</h3>
+            <p className="text-xs text-[#857568] max-w-sm mx-auto">
+              Add your first campus venue so organizers can schedule events and sessions without conflicts.
+            </p>
+            <button
+              onClick={() => setVenueModalOpen(true)}
+              className="px-4 py-2 rounded-xl bg-[#5A1E2D] text-[#FFF8E7] text-xs font-bold cursor-pointer"
+            >
+              + Add Venue
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {venues.map((v) => (
+              <div key={v._id || v.id || v.name} className="p-5 rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold text-sm text-[#2B211D]">{v.name}</h4>
+                    <div className="text-xs text-[#857568]">{v.building}</div>
+                    {v.collegeName && <div className="text-[11px] font-medium text-[#5A1E2D] mt-0.5">{v.collegeName}</div>}
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#FFFCF5] border border-[#D8C3A5] text-[10px] font-semibold text-[#3D6A4E]">
+                    Cap: {v.capacity}
+                  </span>
+                </div>
+                {v.amenities && v.amenities.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {v.amenities.map((a: string) => (
+                      <span key={a} className="px-2 py-0.5 rounded-md bg-[#FFFCF5] border border-[#D8C3A5] text-[10px] text-[#857568]">
+                        {a}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      )}
+
+      {/* INSTITUTIONAL REPORTS TAB */}
+      {activeTab === 'reports' && (
+      <div className="space-y-6">
+        <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-5">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#D8C3A5] pb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <BarChart2 className="w-5 h-5 text-[#5A1E2D]" />
+                <h2 className="text-base sm:text-lg font-bold text-[#2B211D]">
+                  Institutional Reports & Engagement Breakdown
+                </h2>
+              </div>
+              <p className="text-xs text-[#857568]">
+                Live institution-wide participation, attendance, and credential issuance summary.
+              </p>
+            </div>
+            <button
+              onClick={fetchMetrics}
+              className="px-3.5 py-2 rounded-xl bg-[#FFF8E7] hover:bg-[#D8C3A5]/30 border border-[#D8C3A5] text-xs font-semibold text-[#2B211D] flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#5A1E2D]" />
+              <span>Refresh Metrics</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-5 rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] space-y-2">
+              <div className="text-xs font-bold text-[#5A1E2D] uppercase tracking-wider">User Roles Breakdown</div>
+              <div className="space-y-1 text-xs text-[#2B211D]">
+                <div className="flex justify-between"><span>Students:</span><span className="font-bold">{metrics?.users?.students ?? 0}</span></div>
+                <div className="flex justify-between"><span>Organizers:</span><span className="font-bold">{metrics?.users?.organizers ?? 0}</span></div>
+                <div className="flex justify-between"><span>Judges:</span><span className="font-bold">{metrics?.users?.judges ?? 0}</span></div>
+                <div className="flex justify-between"><span>Volunteers:</span><span className="font-bold">{metrics?.users?.volunteers ?? 0}</span></div>
+                <div className="flex justify-between"><span>Admins:</span><span className="font-bold">{metrics?.users?.admins ?? 0}</span></div>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] space-y-2">
+              <div className="text-xs font-bold text-[#5A1E2D] uppercase tracking-wider">Event Pipeline</div>
+              <div className="space-y-1 text-xs text-[#2B211D]">
+                <div className="flex justify-between"><span>Total Events:</span><span className="font-bold">{metrics?.events?.total ?? events.length}</span></div>
+                <div className="flex justify-between"><span>Published / Active:</span><span className="font-bold">{metrics?.events?.published ?? 0}</span></div>
+                <div className="flex justify-between"><span>Completed:</span><span className="font-bold">{metrics?.events?.completed ?? 0}</span></div>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] space-y-2">
+              <div className="text-xs font-bold text-[#3D6A4E] uppercase tracking-wider">Campus Engagement</div>
+              <div className="space-y-1 text-xs text-[#2B211D]">
+                <div className="flex justify-between"><span>Confirmed Registrations:</span><span className="font-bold">{metrics?.engagement?.registrations ?? 0}</span></div>
+                <div className="flex justify-between"><span>Verified Attendance:</span><span className="font-bold">{metrics?.engagement?.attended ?? 0} ({metrics?.engagement?.attendanceRate ?? 0}%)</span></div>
+                <div className="flex justify-between"><span>Results Recorded:</span><span className="font-bold">{metrics?.engagement?.resultsPublished ?? 0}</span></div>
+                <div className="flex justify-between"><span>Certificates Issued:</span><span className="font-bold">{metrics?.engagement?.certificatesIssued ?? 0}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#857568]">Per-Event Summary Reports</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {events.map((ev) => (
+                <div key={ev._id || ev.id} className="p-4 rounded-2xl bg-[#FFF8E7] border border-[#D8C3A5] flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-[#2B211D] truncate">{ev.title}</div>
+                    <div className="text-[11px] text-[#857568]">{ev.eventCode} • {ev.status}</div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedReportEvent(ev);
+                      setReportModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Open Report</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+      )}
 
       {/* GLOBAL BULLETIN DISPATCH */}
+      {(activeTab === 'overview' || activeTab === 'reports') && (
       <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-4">
         <div className="border-b border-[#D8C3A5] pb-4">
           <h2 className="text-base sm:text-lg font-bold text-[#2B211D]">Dispatch Campus Bulletin</h2>
@@ -775,8 +991,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           </div>
         </form>
       </div>
+      )}
 
       {/* AUDIT LOG UI (ADMIN ONLY) */}
+      {(activeTab === 'overview' || activeTab === 'audit-logs') && (
       <div className="bg-[#FFFCF5] rounded-3xl border border-[#D8C3A5] p-6 sm:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-[#D8C3A5] pb-4">
           <div>
@@ -925,6 +1143,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           </div>
         )}
       </div>
+      )}
 
       {/* CREATE USER MODAL */}
       {createUserModalOpen && (
@@ -1190,6 +1409,78 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ activeTab = 'ove
           setNotification(editingEvent ? 'Event updated successfully.' : 'New event created successfully.');
           setTimeout(() => setNotification(null), 3500);
         }}
+      />
+
+      <EventLifecycleModal
+        event={selectedLifecycleEvent}
+        isOpen={lifecycleModalOpen}
+        onClose={() => setLifecycleModalOpen(false)}
+        onSuccess={(_updatedEvent, nextStatus) => {
+          setLifecycleModalOpen(false);
+          fetchEvents();
+          fetchMetrics();
+          fetchAuditLogs(auditPage, auditActionFilter);
+          setNotification(`Event lifecycle updated to "${nextStatus}".`);
+          setTimeout(() => setNotification(null), 3500);
+        }}
+      />
+
+      {selectedScheduleEvent && (
+        <OrganizerScheduleModal
+          eventId={selectedScheduleEvent._id || selectedScheduleEvent.id || ''}
+          eventTitle={selectedScheduleEvent.title}
+          venues={venues}
+          isOpen={scheduleModalOpen}
+          onClose={() => setScheduleModalOpen(false)}
+          onUpdated={() => {
+            setNotification('Event schedule updated.');
+            fetchAuditLogs(auditPage, auditActionFilter);
+            setTimeout(() => setNotification(null), 3000);
+          }}
+        />
+      )}
+
+      <VenueFormModal
+        isOpen={venueModalOpen}
+        defaultCollegeName={user?.collegeName || 'CampusPulse Institute of Technology'}
+        onClose={() => setVenueModalOpen(false)}
+        onSuccess={(newVenue) => {
+          setVenueModalOpen(false);
+          setVenues((prev) => [...prev, newVenue]);
+          setNotification(`Venue "${newVenue.name}" created successfully.`);
+          setTimeout(() => setNotification(null), 3500);
+        }}
+      />
+
+      {selectedReportEvent && (
+        <OrganizerReportModal
+          eventId={selectedReportEvent._id || selectedReportEvent.id || ''}
+          eventTitle={selectedReportEvent.title}
+          isOpen={reportModalOpen}
+          onClose={() => setReportModalOpen(false)}
+        />
+      )}
+
+      <ConfirmModal
+        isOpen={Boolean(confirmUserDelete)}
+        title="Delete User Account"
+        message={`Are you sure you want to delete user account "${confirmUserDelete?.name}" (${confirmUserDelete?.email})?\n\nDeletion will be rejected if the user has active events or registrations to safeguard integrity.`}
+        confirmText="Delete Account"
+        variant="danger"
+        loading={confirmLoading}
+        onConfirm={handleConfirmDeleteUser}
+        onClose={() => setConfirmUserDelete(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(confirmEventDelete)}
+        title="Delete or Cancel Event"
+        message={`Are you sure you want to delete or cancel event "${confirmEventDelete?.title}"?\n\nIf the event has existing registrations or results, it will be safely marked as Cancelled rather than deleting historical records.`}
+        confirmText="Proceed"
+        variant="danger"
+        loading={confirmLoading}
+        onConfirm={handleConfirmDeleteEvent}
+        onClose={() => setConfirmEventDelete(null)}
       />
     </div>
   );

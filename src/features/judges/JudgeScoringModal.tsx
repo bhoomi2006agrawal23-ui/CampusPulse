@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Award, AlertCircle, Sliders } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
 
@@ -21,17 +21,10 @@ export const JudgeScoringModal: React.FC<JudgeScoringModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  if (!isOpen || !participant) return null;
-
-  const student = typeof participant.studentId === 'object' ? participant.studentId : participant;
-  const studentId = student?._id || student?.id || participant.studentId;
-
   const [innovation, setInnovation] = useState<number>(existingResult?.criteriaScores?.innovation ?? 85);
   const [technical, setTechnical] = useState<number>(existingResult?.criteriaScores?.technical ?? 85);
   const [impact, setImpact] = useState<number>(existingResult?.criteriaScores?.impact ?? 80);
   const [presentation, setPresentation] = useState<number>(existingResult?.criteriaScores?.presentation ?? 85);
-
-  const calculatedScore = Math.round((innovation + technical + impact + presentation) / 4);
 
   const [awardTitle, setAwardTitle] = useState(existingResult?.awardTitle || '');
   const [judgeFeedback, setJudgeFeedback] = useState(existingResult?.judgeFeedback || '');
@@ -39,8 +32,31 @@ export const JudgeScoringModal: React.FC<JudgeScoringModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    setInnovation(existingResult?.criteriaScores?.innovation ?? 85);
+    setTechnical(existingResult?.criteriaScores?.technical ?? 85);
+    setImpact(existingResult?.criteriaScores?.impact ?? 80);
+    setPresentation(existingResult?.criteriaScores?.presentation ?? 85);
+    setAwardTitle(existingResult?.awardTitle || '');
+    setJudgeFeedback(existingResult?.judgeFeedback || '');
+    setErrorMessage(null);
+    setLoading(false);
+  }, [isOpen, participant, existingResult]);
+
+  if (!isOpen || !participant) return null;
+
+  const student = typeof participant.studentId === 'object' ? participant.studentId : participant;
+  const studentId = student?._id || student?.id || participant.studentId;
+  const calculatedScore = Math.round((innovation + technical + impact + presentation) / 4);
+  const isLocked = Boolean(existingResult?.isFinalized || existingResult?.isPublished);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked) {
+      setErrorMessage('Results for this event have been finalized and are locked against further judge edits.');
+      return;
+    }
     setErrorMessage(null);
     setLoading(true);
 
@@ -92,6 +108,15 @@ export const JudgeScoringModal: React.FC<JudgeScoringModalProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {isLocked && (
+          <div className="p-3.5 rounded-2xl bg-[#B58A3A]/10 border border-[#B58A3A]/30 text-[#8A6320] text-xs flex items-start gap-2 font-medium">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B58A3A]" />
+            <div>
+              Official results for this submission are finalized and locked. Only an administrator can override finalized standings.
+            </div>
+          </div>
+        )}
 
         {errorMessage && (
           <div className="p-3.5 rounded-2xl bg-[#A9675D]/10 border border-[#A9675D]/30 text-[#A9675D] text-xs flex items-start gap-2">
@@ -214,10 +239,10 @@ export const JudgeScoringModal: React.FC<JudgeScoringModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || isLocked}
               className="px-5 py-2 rounded-xl bg-[#C6A15B] hover:bg-[#B58A3A] text-[#FFFDF8] font-semibold shadow-xs flex items-center gap-1.5 transition-all disabled:opacity-60 cursor-pointer"
             >
-              {loading ? 'Recording...' : 'Submit Evaluation Score'}
+              {isLocked ? 'Evaluation Locked' : loading ? 'Recording...' : 'Submit Evaluation Score'}
             </button>
           </div>
         </form>

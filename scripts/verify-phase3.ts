@@ -122,6 +122,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Invalid Event 1',
         description: 'Test description',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: new Date(baseNow + 50000).toISOString(),
@@ -140,6 +141,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Invalid Event 2',
         description: 'Test description',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: new Date(baseNow + 50000).toISOString(),
@@ -163,6 +165,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Robotics Showcase Event A',
         description: 'Annual robotics demonstration',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: slot1Start.toISOString(),
@@ -185,6 +188,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Conflicting Event B',
         description: 'Should be rejected',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: slotOverlapStart.toISOString(),
@@ -205,6 +209,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Back to Back Event C',
         description: 'Adjacent time slot on same venue',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: slotBackToBackStart.toISOString(),
@@ -223,6 +228,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Simultaneous Event on Venue 2',
         description: 'Different venue parallel booking',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue2Id, // Venue 2
         startDateTime: slot1Start.toISOString(),
@@ -314,6 +320,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Exclusive Mentorship Session (Capacity 1)',
         description: 'Single attendee exclusive 1-on-1 session',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue2Id,
         startDateTime: regSlotStart.toISOString(),
@@ -395,6 +402,7 @@ async function runTests() {
       body: JSON.stringify({
         title: 'Student Attempted Event',
         description: 'Should fail',
+        collegeName: 'Campus Institute of Technology',
         categoryId: catId,
         primaryVenueId: venue1Id,
         startDateTime: new Date(baseNow + 1000000).toISOString(),

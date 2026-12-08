@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Award, UserPlus, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiClient } from '../../api/client.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 
 interface JudgeAssignment {
   _id?: string;
@@ -25,8 +26,6 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
   isOpen,
   onClose,
 }) => {
-  if (!isOpen) return null;
-
   const [judges, setJudges] = useState<JudgeAssignment[]>([]);
   const [availableJudges, setAvailableJudges] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,13 +38,14 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const fetchData = async () => {
+    if (!eventId) return;
     setLoading(true);
     const res = await apiClient<{ judges: JudgeAssignment[] }>(`/api/events/${eventId}/judges`);
     if (res.success && res.data) {
       setJudges(res.data.judges);
     }
 
-    const userRes = await apiClient<{ users: any[] }>('/api/users');
+    const userRes = await apiClient<{ users: any[] }>('/api/users/staff');
     if (userRes.success && userRes.data) {
       const jUsers = userRes.data.users.filter((u) => u.role === 'Judge');
       setAvailableJudges(jUsers);
@@ -56,9 +56,20 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
     setLoading(false);
   };
 
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
   useEffect(() => {
-    fetchData();
-  }, [eventId]);
+    if (isOpen && eventId) {
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      setShowAssignForm(false);
+      setConfirmDeleteId(null);
+      fetchData();
+    }
+  }, [isOpen, eventId]);
+
+  if (!isOpen) return null;
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,13 +101,17 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
     }
   };
 
-  const handleRemove = async (assignmentId: string) => {
-    if (!window.confirm('Remove this judge from the evaluation panel?')) return;
-    const res = await apiClient(`/api/judges/${assignmentId}`, { method: 'DELETE' });
+  const executeRemove = async () => {
+    if (!confirmDeleteId) return;
+    setDeleteLoading(true);
+    const res = await apiClient(`/api/judges/${confirmDeleteId}`, { method: 'DELETE' });
+    setDeleteLoading(false);
     if (res.success) {
+      setConfirmDeleteId(null);
       fetchData();
     } else {
-      alert(res.error?.message || 'Failed to remove judge');
+      setErrorMessage(res.error?.message || 'Failed to remove judge');
+      setConfirmDeleteId(null);
     }
   };
 
@@ -247,8 +262,9 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
                       </td>
                       <td className="py-3 px-3 text-right">
                         <button
-                          onClick={() => handleRemove(jId)}
+                          onClick={() => setConfirmDeleteId(jId)}
                           className="p-1.5 rounded-lg hover:bg-[#A9675D]/10 text-[#A9675D] transition-colors cursor-pointer"
+                          title="Remove Judge"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -261,6 +277,17 @@ export const JudgeManagementModal: React.FC<JudgeManagementModalProps> = ({
           </div>
         )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmDeleteId)}
+        title="Remove Judge From Panel"
+        message="Are you sure you want to remove this judge from the event evaluation panel?"
+        confirmText="Remove"
+        variant="danger"
+        loading={deleteLoading}
+        onConfirm={executeRemove}
+        onClose={() => setConfirmDeleteId(null)}
+      />
     </div>
   );
 };

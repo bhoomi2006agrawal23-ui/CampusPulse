@@ -5,12 +5,14 @@ import { EventItem } from '../events/EventCard.js';
 import { EventDetailsModal } from '../events/EventDetailsModal.js';
 import { CertificateViewModal } from '../certificates/CertificateViewModal.js';
 import { getEventImageUrl } from '../../utils/imageAssets.js';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 import {
   Calendar,
   Ticket,
   Award,
   Clock,
   CheckCircle2,
+  AlertCircle,
   Eye,
   MapPin,
   Megaphone,
@@ -31,7 +33,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
-  const [, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [cancelTargetEventId, setCancelTargetEventId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
@@ -40,7 +44,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
   const [certModalOpen, setCertModalOpen] = useState(false);
 
   useEffect(() => {
-    if (initialTab && ['registrations', 'certificates', 'results', 'announcements'].includes(initialTab)) {
+    if (initialTab === 'overview') {
+      setActiveTab('registrations');
+    } else if (initialTab && ['registrations', 'certificates', 'results', 'announcements'].includes(initialTab)) {
       setActiveTab(initialTab as any);
     }
   }, [initialTab]);
@@ -50,10 +56,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
     setError(null);
     try {
       const [regsRes, certsRes, resultsRes, annRes] = await Promise.all([
-        apiClient<{ registrations: any[] }>('/registrations/me'),
-        apiClient<{ certificates: any[] }>('/certificates/me'),
-        apiClient<{ results: any[] }>('/results/me'),
-        apiClient<{ announcements: any[] }>('/announcements'),
+        apiClient<{ registrations: any[] }>('/api/registrations/me'),
+        apiClient<{ certificates: any[] }>('/api/certificates/me'),
+        apiClient<{ results: any[] }>('/api/results/me'),
+        apiClient<{ announcements: any[] }>('/api/announcements'),
       ]);
 
       if (regsRes.success && regsRes.data) setRegistrations(regsRes.data.registrations);
@@ -70,18 +76,21 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
     fetchData();
   }, []);
 
-  const handleCancelRegistration = async (eventId: string) => {
-    if (
-      !window.confirm(
-        'Are you sure you want to cancel your registration for this event? Your seat will be freed up for other students.'
-      )
-    ) {
-      return;
-    }
+  const handleRequestCancelRegistration = (eventId: string) => {
+    setCancelTargetEventId(eventId);
+  };
 
-    const res = await apiClient(`/events/${eventId}/register`, {
+  const handleConfirmCancelRegistration = async () => {
+    if (!cancelTargetEventId) return;
+    setCancelling(true);
+    setError(null);
+
+    const res = await apiClient(`/api/events/${cancelTargetEventId}/register`, {
       method: 'DELETE',
     });
+
+    setCancelling(false);
+    setCancelTargetEventId(null);
 
     if (res.success) {
       setNotification('Registration cancelled successfully. Your seat has been released.');
@@ -89,7 +98,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
       fetchData();
       setTimeout(() => setNotification(null), 3500);
     } else {
-      alert(res.error?.message || 'Failed to cancel registration');
+      setError(res.error?.message || 'Failed to cancel registration');
     }
   };
 
@@ -174,7 +183,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
         </div>
       </div>
 
-      {/* Toast Notification */}
+      {/* Toast Notification & Error Banner */}
       {notification && (
         <div className="p-4 rounded-2xl bg-[#3D6A4E]/10 border border-[#3D6A4E]/30 text-[#3D6A4E] text-xs flex items-center justify-between font-semibold shadow-xs">
           <div className="flex items-center gap-2">
@@ -182,6 +191,18 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
             <span>{notification}</span>
           </div>
           <button onClick={() => setNotification(null)} className="text-[#3D6A4E] hover:opacity-75 cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-4 rounded-2xl bg-[#8B2635]/10 border border-[#8B2635]/30 text-[#8B2635] text-xs flex items-center justify-between font-semibold shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-[#8B2635]" />
+            <span>{error}</span>
+          </div>
+          <button onClick={() => setError(null)} className="text-[#8B2635] hover:opacity-75 cursor-pointer">
             ✕
           </button>
         </div>
@@ -312,7 +333,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
                         <div className="absolute inset-0 bg-gradient-to-t from-[#1F1713]/60 via-transparent to-transparent" />
                         <div className="absolute top-3 left-3">
                           <span className="text-[10px] font-mono font-bold bg-[#FFFDF8]/95 px-2.5 py-1 rounded-full text-[#1F1713] border border-[#E6D8C3]">
-                            Ticket: {reg.ticketCode}
+                            Ticket: {reg.registrationCode || reg.ticketCode}
                           </span>
                         </div>
                         <div className="absolute bottom-2.5 right-3">
@@ -359,7 +380,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
                         Event Details
                       </button>
                       <button
-                        onClick={() => handleCancelRegistration(event._id || event.id)}
+                        onClick={() => handleRequestCancelRegistration(event._id || event.id)}
                         className="py-2 px-3 rounded-xl border border-[#E6D8C3] text-[#A9675D] hover:bg-[#A9675D]/10 text-xs font-medium transition-colors cursor-pointer"
                       >
                         Cancel
@@ -472,9 +493,9 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
                       Score: {res.score} <span className="text-xs font-normal text-[#786B61]">pts</span>
                     </div>
 
-                    {res.feedback && (
+                    {(res.judgeFeedback || res.feedback) && (
                       <p className="text-xs text-[#786B61] p-3 rounded-2xl bg-[#FBF7EF] border border-[#E6D8C3]">
-                        "{res.feedback}"
+                        "{res.judgeFeedback || res.feedback}"
                       </p>
                     )}
                   </div>
@@ -525,13 +546,24 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({ activeTab: i
         userRole="Student"
         onClose={() => setDetailsModalOpen(false)}
         onRegisterClick={() => {}}
-        onCancelRegistration={handleCancelRegistration}
+        onCancelRegistration={handleRequestCancelRegistration}
       />
 
       <CertificateViewModal
         isOpen={certModalOpen}
         onClose={() => setCertModalOpen(false)}
         certificate={selectedCert}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(cancelTargetEventId)}
+        title="Cancel Event Registration"
+        message="Are you sure you want to cancel your registration for this event? Your seat will be freed up for other students."
+        confirmText="Cancel Registration"
+        variant="danger"
+        loading={cancelling}
+        onConfirm={handleConfirmCancelRegistration}
+        onClose={() => setCancelTargetEventId(null)}
       />
     </div>
   );

@@ -44,6 +44,8 @@ export const EventCard: React.FC<EventCardProps> = ({
   const regEnd = new Date(event.registrationEnd);
   const isRegWindowOpen = now >= regStart && now <= regEnd;
   const isFull = event.registeredCount >= event.capacity;
+  const isStatusOpen = event.status === 'RegistrationOpen';
+  const canRegister = isStatusOpen && isRegWindowOpen && !isFull;
 
   const categoryName = typeof event.categoryId === 'object' ? event.categoryId?.name : 'General';
   const venueName =
@@ -250,10 +252,22 @@ export const EventCard: React.FC<EventCardProps> = ({
         {onRegisterClick && !isRegistered && (
           <button
             onClick={() => onRegisterClick(event)}
-            disabled={!isRegWindowOpen || isFull || event.status === 'Cancelled' || event.status === 'EventCompleted'}
+            disabled={!canRegister}
             className="flex-1 py-2.5 px-3 rounded-xl bg-[#5A1E2D] hover:bg-[#742A3D] text-[#FFF8E7] text-xs font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer text-center shadow-xs hover:shadow-md flex items-center justify-center gap-1"
           >
-            <span>{isFull ? 'Sold Out' : 'Register'}</span>
+            <span>
+              {isFull
+                ? 'Sold Out'
+                : event.status === 'Cancelled'
+                ? 'Cancelled'
+                : !isStatusOpen
+                ? 'Registration Closed'
+                : now < regStart
+                ? 'Opens Soon'
+                : !isRegWindowOpen
+                ? 'Registration Closed'
+                : 'Register'}
+            </span>
             <ArrowRight className="w-3 h-3" />
           </button>
         )}

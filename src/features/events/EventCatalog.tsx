@@ -21,11 +21,13 @@ import {
 interface EventCatalogProps {
   onNavigateToLogin: () => void;
   onNavigateToRegister: () => void;
+  initialCategory?: string;
 }
 
 export const EventCatalog: React.FC<EventCatalogProps> = ({
   onNavigateToLogin,
   onNavigateToRegister,
+  initialCategory = '',
 }) => {
   const { user } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -36,7 +38,7 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
+  const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory);
   const [selectedVenue, setSelectedVenue] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
 
@@ -97,6 +99,11 @@ export const EventCatalog: React.FC<EventCatalogProps> = ({
       }
     }
   };
+
+  useEffect(() => {
+    setSelectedCategory(initialCategory || '');
+    setPage(1);
+  }, [initialCategory]);
 
   useEffect(() => {
     fetchInitialData();

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '../../api/client.js';
 import { Megaphone, CheckCircle2, AlertCircle, X, Trash2, Pin, Plus } from 'lucide-react';
+import { ConfirmModal } from '../../components/ConfirmModal.js';
 
 interface OrganizerAnnouncementModalProps {
   eventId: string;
@@ -28,6 +29,7 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
   const [content, setContent] = useState('');
   const [priority, setPriority] = useState<'Normal' | 'High' | 'Urgent'>('Normal');
   const [isPinned, setIsPinned] = useState(false);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const fetchAnnouncements = async () => {
     if (!eventId) return;
@@ -35,7 +37,7 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
     setError(null);
 
     try {
-      const res = await apiClient<{ announcements: any[] }>(`/events/${eventId}/announcements`);
+      const res = await apiClient<{ announcements: any[] }>(`/api/events/${eventId}/announcements`);
       if (res.success && res.data) {
         setAnnouncements(res.data.announcements || []);
       }
@@ -61,7 +63,7 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
     setError(null);
 
     try {
-      const res = await apiClient(`/events/${eventId}/announcements`, {
+      const res = await apiClient(`/api/events/${eventId}/announcements`, {
         method: 'POST',
         body: JSON.stringify({
           title: title.trim(),
@@ -89,18 +91,25 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
     setActionLoading(false);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this announcement?')) return;
+  const executeDelete = async () => {
+    if (!deleteConfirmId) return;
+    setActionLoading(true);
     try {
-      const res = await apiClient(`/announcements/${id}`, { method: 'DELETE' });
+      const res = await apiClient(`/api/announcements/${deleteConfirmId}`, { method: 'DELETE' });
       if (res.success) {
         setNotification('Announcement removed');
+        setDeleteConfirmId(null);
         fetchAnnouncements();
         setTimeout(() => setNotification(null), 2500);
+      } else {
+        setError(res.error?.message || 'Failed to delete announcement');
+        setDeleteConfirmId(null);
       }
     } catch {
       setError('Failed to delete announcement');
+      setDeleteConfirmId(null);
     }
+    setActionLoading(false);
   };
 
   return (
@@ -247,7 +256,7 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
                       </div>
 
                       <button
-                        onClick={() => handleDelete(aId)}
+                        onClick={() => setDeleteConfirmId(aId)}
                         className="p-1.5 text-[#B86B68] hover:bg-[#FBF0EE] rounded-lg transition-colors cursor-pointer shrink-0"
                         title="Delete Announcement"
                       >
@@ -272,6 +281,17 @@ export const OrganizerAnnouncementModal: React.FC<OrganizerAnnouncementModalProp
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(deleteConfirmId)}
+        title="Delete Announcement"
+        message="Are you sure you want to permanently delete this announcement bulletin?"
+        confirmText="Delete"
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={executeDelete}
+        onClose={() => setDeleteConfirmId(null)}
+      />
     </div>
   );
 };
